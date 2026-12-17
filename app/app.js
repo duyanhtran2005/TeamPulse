@@ -523,7 +523,7 @@ function overviewView() {
           <p>Chọn file đề bài hoặc cả thư mục dự án. Backend tự lọc bí mật, phân loại bằng Decision/Flash rồi sinh việc kèm trích dẫn nguồn.</p>
           <button type="button" class="drop-zone" data-action="ai" style="width:100%">${icon('upload')}<strong>Chọn đề bài hoặc thư mục</strong><small>TXT, MD, CSV hoặc folder project</small></button>
           ${btn('Gợi ý chia việc', 'ai', 'spark', 'primary')}
-          <p class="small-note">${state.services.ai_providers?.blue && state.services.ai_providers?.openrouter ? 'Blue LLM chính · OpenRouter 3-model backup' : state.services.ai_providers?.blue ? 'Blue LLM đã sẵn sàng' : state.services.ai_providers?.openrouter ? 'OpenRouter đã sẵn sàng (chưa dán BLUE_LLM_KEY)' : 'Chưa cấu hình API key trong demo_merged/.env'}</p>
+          <p class="small-note">${state.services.ai_providers?.blue && state.services.ai_providers?.openrouter ? 'Blue LLM chính · OpenRouter 3-model backup' : state.services.ai_providers?.blue ? 'Blue LLM đã sẵn sàng' : state.services.ai_providers?.openrouter ? 'OpenRouter đã sẵn sàng (chưa dán BLUE_LLM_KEY)' : 'Chưa cấu hình API key trong app/.env'}</p>
         </section>
         <section class="panel">
           <div class="panel-header"><h2>Hoạt động gần đây</h2>${icon('clock')}</div>
@@ -1143,7 +1143,7 @@ function openAiDialog() {
         <div class="dialog-actions field full">${btn('Để sau', 'close')}<button type="submit" class="button primary">Phân tích & Gợi ý việc</button></div>
       </form>
       <div id="ai-output"></div>
-    ` : '<div class="notice">Máy chủ chưa có <code>BLUE_LLM_KEY</code> hoặc <code>OPENROUTER_API_KEY</code> trong <code>demo_merged/.env</code>.</div>'
+    ` : '<div class="notice">Máy chủ chưa có <code>BLUE_LLM_KEY</code> hoặc <code>OPENROUTER_API_KEY</code> trong <code>app/.env</code>.</div>'
   );
 }
 

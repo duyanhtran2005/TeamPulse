@@ -17,7 +17,7 @@ __pycache__/
 *$py.class
 
 # Dữ liệu local & SQLite
-demo_merged/data/
+app/data/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
@@ -27,10 +27,10 @@ demo_merged/data/
 .tmp*/
 output_mock/
 backup/
-ver1_simulator/output/.usage*.json
-ver1_simulator/output/.models_cache.json
-ver1_simulator/output/.dead_models.json
-ver1_simulator/output/_loi_llm/
+research/output/.usage*.json
+research/output/.models_cache.json
+research/output/.dead_models.json
+research/output/_loi_llm/
 
 # Hệ điều hành & trình soạn thảo
 .DS_Store

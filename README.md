@@ -8,7 +8,7 @@
 
 ---
 
-## Tính năng chính trong bản ứng dụng (`demo_merged/`)
+## Tính năng chính trong bản ứng dụng (`app/`)
 
 - **Không gian làm việc nhóm thực tế (Python + SQLite):** đăng ký/đăng nhập bằng tên tài khoản hoặc email, mời thành viên bằng link, đồng bộ trạng thái giữa nhiều cửa sổ trình duyệt, quản lý hồ sơ và ảnh đại diện.
 - **Quản lý công việc 7 trạng thái & Kanban 4 cột:** hỗ trợ `Chưa bắt đầu`, `Đang thực hiện`, `Chờ duyệt`, `Cần chỉnh sửa`, `Bị chặn`, `Đã xác nhận`, `Đã hủy`; có tìm kiếm nhanh (phím `/`), lọc theo thành viên/trạng thái và chuyển đổi giữa dạng danh sách và bảng Kanban.
@@ -26,17 +26,17 @@
 ## Cấu trúc thư mục
 
 ```text
-.
-├── demo_merged/                     # Ứng dụng web hoàn chỉnh (Python + SQLite + UI + AI)
-│   ├── server.py                    # Máy chủ HTTP, xác thực, phân quyền và API
-│   ├── integrations.py              # Kết nối Blue LLM, Decision API, OpenRouter backup & SMTP
-│   ├── project_input.py             # Bộ lọc thư mục dự án & quét thông tin nhạy cảm
+TeamPulse/
+├── app/                 # Ứng dụng web hoàn chỉnh (Python + SQLite + UI + AI)
+│   ├── server.py        # Máy chủ HTTP, xác thực, phân quyền và API
+│   ├── integrations.py  # Kết nối Blue LLM, Decision API, OpenRouter backup & SMTP
+│   ├── project_input.py # Bộ lọc thư mục dự án & quét thông tin nhạy cảm
 │   ├── index.html, styles.css, app.js
-│   ├── .env.example                 # Mẫu cấu hình biến môi trường
-│   └── chay-demo.bat                # Khởi chạy nhanh trên Windows
-├── TeamPulse_Database_Local_khanh/  # Thiết kế CSDL PostgreSQL 18 (Docker, migration & test SQL)
-├── ver1_simulator/                  # Bộ nghiên cứu 5 bước Design Thinking (khảo sát, phỏng vấn, prototype, test SUS, báo cáo PDF)
-└── TEAM_PULSE.md                    # Đặc tả hoạt động, quy tắc tiến độ và các trường hợp biên
+│   ├── .env.example     # Mẫu cấu hình biến môi trường
+│   └── chay-demo.bat    # Khởi chạy nhanh trên Windows
+├── database/            # Thiết kế CSDL PostgreSQL 18 (Docker, migration, seed & test SQL)
+├── research/            # Bộ nghiên cứu 5 bước Design Thinking (khảo sát, phỏng vấn, prototype, test SUS, báo cáo PDF)
+└── TEAM_PULSE.md        # Đặc tả hoạt động, quy tắc tiến độ và các trường hợp biên
 ```
 
 ---
@@ -46,7 +46,7 @@
 Yêu cầu **Python 3.10+** (không cần cài thêm thư viện ngoài để chạy bản demo).
 
 ```powershell
-cd demo_merged
+cd app
 Copy-Item .env.example .env   # (tuỳ chọn) điền BLUE_LLM_KEY hoặc OPENROUTER_API_KEY nếu dùng AI
 .\chay-demo.bat
 ```
@@ -65,5 +65,6 @@ Mở trình duyệt tại **http://127.0.0.1:8767/**.
 ## Tài liệu tham khảo trong repo
 
 - Đặc tả nguyên tắc và luồng nghiệp vụ chuẩn: [`TEAM_PULSE.md`](TEAM_PULSE.md)
-- Hướng dẫn chi tiết bản ứng dụng: [`demo_merged/README.md`](demo_merged/README.md)
-- Thiết kế schema PostgreSQL 18 cho giai đoạn triển khai mở rộng: [`TeamPulse_Database_Local_khanh/README.md`](TeamPulse_Database_Local_khanh/README.md)
+- Hướng dẫn chi tiết bản ứng dụng: [`app/README.md`](app/README.md)
+- Thiết kế schema PostgreSQL 18 cho giai đoạn triển khai mở rộng: [`database/README.md`](database/README.md)
+- Tư liệu nghiên cứu 5 bước Design Thinking: [`research/README.md`](research/README.md)

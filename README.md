@@ -35,10 +35,8 @@
 │   ├── .env.example                 # Mẫu cấu hình biến môi trường
 │   └── chay-demo.bat                # Khởi chạy nhanh trên Windows
 ├── TeamPulse_Database_Local_khanh/  # Thiết kế CSDL PostgreSQL 18 (Docker, migration & test SQL)
-├── ver1_simulator/                  # Bộ nghiên cứu 5 bước Design Thinking (khảo sát, phỏng vấn, prototype, test SUS, báo cáo)
-├── TEAM_PULSE.md                    # Đặc tả hoạt động, quy tắc tiến độ và các trường hợp biên
-├── TEAM_PULSE.pdf                   # Bản PDF đặc tả hoạt động
-└── Phieu_ChuanBiThuNghiem_TeamPulse.docx
+├── ver1_simulator/                  # Bộ nghiên cứu 5 bước Design Thinking (khảo sát, phỏng vấn, prototype, test SUS, báo cáo PDF)
+└── TEAM_PULSE.md                    # Đặc tả hoạt động, quy tắc tiến độ và các trường hợp biên
 ```
 
 ---

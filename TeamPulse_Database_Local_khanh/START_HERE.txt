@@ -1,0 +1,38 @@
+TEAM PULSE - DATABASE LOCAL
+
+1. Giải nén toàn bộ ZIP vào một thư mục trên máy Windows.
+2. Cài Docker Desktop nếu máy chưa có, dùng Linux containers và WSL 2.
+   Trang tải chính thức: https://www.docker.com/products/docker-desktop/
+   Nếu trình cài yêu cầu restart Windows, restart trước khi chạy bước 3.
+3. Nhấp đúp START_DATABASE.cmd.
+   Script mở Docker Desktop khi cần, đợi engine sẵn sàng, tải PostgreSQL 18,
+   tạo database, chạy migration, thêm dữ liệu mẫu và chạy kiểm thử.
+   Lần đầu cần Internet để tải image PostgreSQL.
+4. Chờ dòng "TeamPulse database is ready".
+
+KẾT NỐI TỪ BACKEND / PGADMIN / DBEAVER
+Host: localhost
+Port: 5433
+Database: teampulse
+Username: teampulse
+Password: xem POSTGRES_PASSWORD trong .env được tạo trên máy bạn.
+Backend dùng DATABASE_URL trong cùng file .env.
+Trong container cùng Compose, địa chỉ database là db:5432.
+
+Dữ liệu mẫu gồm 6 thành viên và 2 nhiệm vụ, dùng email example.invalid.
+Mật khẩu database được tạo riêng trên từng máy.
+Database chạy nền và lưu dữ liệu trong Docker volume.
+STOP_DATABASE.cmd dừng dịch vụ. Chạy START_DATABASE.cmd để mở lại.
+
+NẾU CỔNG 5433 BỊ CHIẾM
+Mở .env, đổi POSTGRES_PORT sang cổng trống và đổi cổng trong DATABASE_URL
+cho khớp, rồi chạy START_DATABASE.cmd lại.
+
+NẾU ĐÃ CÓ VOLUME TỪ LẦN CHẠY TRƯỚC
+Giữ .env của máy đó. POSTGRES_PASSWORD áp dụng khi tạo volume lần đầu.
+Nếu làm mất .env, cần khôi phục mật khẩu database cũ hoặc đổi mật khẩu
+trong PostgreSQL theo cấu hình hiện có trước khi kết nối backend.
+
+Đây là bộ database và dữ liệu mẫu dành cho phát triển TeamPulse.
+Backend và giao diện được kết nối bằng mã ứng dụng của nhóm.
+README.md có mô tả các bảng, hàm và luồng gửi duyệt.

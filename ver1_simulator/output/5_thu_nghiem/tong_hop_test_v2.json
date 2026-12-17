@@ -1,0 +1,72 @@
+{
+  "n": 10,
+  "nhiem_vu": {
+    "NV1": {
+      "ten": "Dán đề bài để AI chia việc, đổi người làm một việc, gắn việc 'Viết chương 2' với file Drive, rồi chốt giao việc",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 50.6
+    },
+    "NV2": {
+      "ten": "Xem TeamPulse đã tự ghi nhận hoạt động file chưa, rồi gửi một việc để thành viên khác duyệt",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 32.9
+    },
+    "NV3": {
+      "ten": "Mở bảng đóng góp, thêm bằng chứng 'thuyết trình giữa kỳ' cho phần của bạn, rồi gửi cả nhóm xác nhận",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 32.4
+    }
+  },
+  "sus_tb": 56.75,
+  "sus_min": 32.5,
+  "sus_max": 70.0,
+  "muon_dung_tb": 3.1,
+  "ty_le_thanh_cong": 1.0,
+  "van_de_chinh": [
+    {
+      "van_de": "Vị trí và kích thước các nút chính (AI gợi ý, thêm bằng chứng, gửi duyệt) không rõ ràng, khiến người dùng gặp khó khăn trong việc tìm chúng.",
+      "so_nguoi": 6,
+      "muc_do": "Cao",
+      "de_xuat": "Tăng kích thước nút, thêm nhãn rõ ràng và đặt ở vị trí dễ thấy hơn."
+    },
+    {
+      "van_de": "Thiếu hướng dẫn cho người dùng mới, như tooltip hoặc hướng dẫn ngắn, gây nhầm lẫn.",
+      "so_nguoi": 4,
+      "muc_do": "Trung bình",
+      "de_xuat": "Thêm tooltip giải thích nhanh khi lần đầu dùng và hướng dẫn 1 phút."
+    },
+    {
+      "van_de": "Quá trình đính kèm file phức tạp với nhiều bước, biểu tượng nhỏ và thời gian tải chậm.",
+      "so_nguoi": 6,
+      "muc_do": "Trung bình",
+      "de_xuat": "Tối ưu quy trình, cho phép kéo thả file và cải thiện tốc độ tải."
+    },
+    {
+      "van_de": "Thông báo toast ngắn và trạng thái màu (Xanh/Vàng/Đỏ) không rõ ràng, khiến người dùng bỏ lỡ thông báo.",
+      "so_nguoi": 3,
+      "muc_do": "Thấp",
+      "de_xuat": "Làm dài thời gian hiện toast và thêm tooltip giải thích trạng thái."
+    },
+    {
+      "van_de": "Tab điều hướng bị gián đoạn khi sử dụng, ảnh hưởng đến trải nghiệm liên tục.",
+      "so_nguoi": 3,
+      "muc_do": "Thấp",
+      "de_xuat": "Rút gọn tab để giảm gián đoạn."
+    }
+  ],
+  "diem_tot": [
+    "Tính năng AI gợi ý việc được nhiều người dùng đánh giá cao và giúp phân công công việc hiệu quả.",
+    "Tự động ghi nhận hoạt động file và tiến độ làm việc giúp theo dõi dễ dàng và minh bạch.",
+    "Ứng dụng tổng thể tiện lợi cho việc quản lý và hợp tác nhóm, đặc biệt với giao diện mockup hi‑fi."
+  ],
+  "ket_luan": "TeamPulse là một ứng dụng hữu ích với các tính năng cơ bản được hiểu rõ, nhưng cần cải thiện giao diện để các nút và hướng dẫn rõ ràng hơn. Việc tối ưu vị trí nút, quy trình đính kèm file và thông báo sẽ giúp người dùng mới làm quen dễ dàng hơn. Tổng thể, app có tiềm năng cao nhưng cần tinh chỉnh để trải nghiệm mượt mà hơn.",
+  "ty_le_tu_hoan_thanh": 1.0,
+  "da_kiem_dinh_llm": true,
+  "model_kiem_dinh": "openai/gpt-oss-20b"
+}

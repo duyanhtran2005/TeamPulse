@@ -1,0 +1,93 @@
+# ===================================================================
+#  CẤU HÌNH WORKFLOW ĐỒ ÁN TDTK (ưu tiên GroqCloud, fallback OpenRouter)
+#  Đổi đề tài: sửa de_tai + boi_canh, rồi sửa form.yaml và
+#  interview_guide.yaml cho khớp.
+# ===================================================================
+
+de_tai: "Minh bạch đóng góp và chia việc trong đồ án nhóm của sinh viên"
+boi_canh: >
+  Sinh viên đại học (chủ yếu ngành CNTT tại TP.HCM) mỗi học kỳ làm 2-4 đồ án nhóm
+  5-6 người. Nhóm phối hợp qua Zalo/Messenger, Google Drive, đôi khi GitHub/Notion.
+  Thường có thành viên làm ít hoặc trễ hạn, người khác phải làm thay; điểm nhóm
+  thường chia đều nên người làm nhiều cảm thấy bất công nhưng ngại lên tiếng.
+
+openrouter:
+  base_url: "https://openrouter.ai/api/v1"
+  # Danh sách model lấy từ biến MODELS trong file .env (cách nhau bằng dấu phẩy),
+  # dùng xoay vòng đúng thứ tự bạn ghi. Nếu .env KHÔNG có MODELS thì tự tìm
+  # các model ":free" trên OpenRouter (cần tu_dong_tim_model_free: true).
+  tu_dong_tim_model_free: true
+  loai_tru: ["coder", "vision", "-vl", "embed", "guard", "1b", "3b"]  # chỉ áp dụng khi tự tìm
+  so_model_xoay_vong: 4   # chỉ áp dụng khi tự tìm
+  rpm: 18                 # free: ~20 request/phút
+  gioi_han_ngay: 50       # free: 50 request/ngày; nạp >= $10 credit => 1000/ngày
+  temperature: 0.9
+  max_tokens: 4000        # tiếng Việt tốn token; quá thấp sẽ bị cắt giữa JSON
+  json_mode: true         # yêu cầu model trả JSON (model không hỗ trợ sẽ tự bỏ)
+  reasoning_effort: low   # model "suy nghĩ" (reasoning) nghĩ ít thôi; để trống "" để tắt
+
+groq:
+  base_url: "https://api.groq.com/openai/v1"
+  model_uu_tien: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+  so_model_xoay_vong: 2
+  rpm: 30
+  gioi_han_ngay: 1000     # giới hạn an toàn cục bộ, không phải quota tài khoản Groq
+  temperature: 0.7
+  max_tokens: 8000
+  json_mode: true
+  reasoning_effort: low
+
+so_luong:
+  personas: 30            # số "sinh viên ảo"
+  personas_moi_request: 3 # sinh 3 persona / 1 request (nhiều quá dễ bị cắt cụt JSON)
+  khao_sat: 30            # số persona điền form
+  phong_van: 10           # số persona được phỏng vấn sâu
+  danh_gia_concept: 10    # số persona góp ý concept (bước tuỳ chọn)
+  thu_nghiem: 10          # số người test prototype MỖI vòng (V1, V2)
+
+seed: 42
+
+# Thông tin in ở trang bìa báo cáo Word
+sinh_vien:
+  ho_ten: "[Họ và tên]"
+  mssv: "[MSSV]"
+  lop: "[Mã lớp, vd IE310.Q11]"
+  giang_vien: "ThS. Huỳnh Văn Tín"
+  noi_thang: "TP. Hồ Chí Minh, tháng 10 năm 2026"
+
+# Phân bố đặc điểm (code tự bốc ngẫu nhiên theo trọng số -> tránh việc
+# LLM sinh ra 30 người giống hệt nhau)
+persona_phan_bo:
+  nam_hoc: {"Năm 1": 0.15, "Năm 2": 0.25, "Năm 3": 0.30, "Năm 4": 0.30}
+  nganh:
+    "Kỹ thuật phần mềm": 0.25
+    "Khoa học máy tính": 0.20
+    "Hệ thống thông tin": 0.15
+    "Khoa học dữ liệu": 0.15
+    "An toàn thông tin": 0.10
+    "Thương mại điện tử": 0.15
+  gioi_tinh: {"Nam": 0.6, "Nữ": 0.4}
+  vai_tro_nhom:
+    "Thường làm trưởng nhóm": 0.20
+    "Thành viên chăm, hay gánh việc": 0.25
+    "Làm đủ phần được giao": 0.35
+    "Hay trễ hạn / ít tham gia": 0.20
+  tinh_cach:
+    "Hướng nội, ngại va chạm": 0.35
+    "Hướng ngoại, thẳng thắn": 0.25
+    "Cầu toàn, kiểm soát": 0.15
+    "Dễ tính, xuề xòa": 0.25
+  hoan_canh:
+    "Đi làm thêm part-time 20h/tuần": 0.30
+    "Đang thực tập công ty": 0.15
+    "Chỉ đi học": 0.45
+    "Ở xa, đi lại hơn 1 tiếng": 0.10
+  thai_do_cong_nghe:
+    "Thích thử app mới": 0.30
+    "Chỉ dùng thứ quen (Zalo, Drive)": 0.50
+    "Ngại cài thêm app, lo riêng tư": 0.20
+  phong_cach_viet:
+    "Viết tắt, teencode nhẹ, không dấu đôi chỗ": 0.30
+    "Ngắn gọn, cụt lủn": 0.35
+    "Viết đầy đủ, lịch sự": 0.25
+    "Dài dòng, hay kể lể": 0.10

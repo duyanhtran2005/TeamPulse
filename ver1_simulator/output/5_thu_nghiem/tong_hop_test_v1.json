@@ -1,0 +1,72 @@
+{
+  "n": 10,
+  "nhiem_vu": {
+    "NV1": {
+      "ten": "Dán đề bài để AI chia việc, đổi người làm một việc, gắn việc 'Viết chương 2' với file Drive, rồi chốt giao việc",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 98.3
+    },
+    "NV2": {
+      "ten": "Xem TeamPulse đã tự ghi nhận hoạt động file chưa, rồi gửi một việc để thành viên khác duyệt",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 53.6
+    },
+    "NV3": {
+      "ten": "Mở bảng đóng góp, thêm bằng chứng 'thuyết trình giữa kỳ' cho phần của bạn, rồi gửi cả nhóm xác nhận",
+      "hoan_thanh": 10,
+      "can_goi_y": 0,
+      "that_bai": 0,
+      "thoi_gian_tb": 86.4
+    }
+  },
+  "sus_tb": 31.25,
+  "sus_min": 25.0,
+  "sus_max": 37.5,
+  "muon_dung_tb": 2.3,
+  "ty_le_thanh_cong": 1.0,
+  "van_de_chinh": [
+    {
+      "van_de": "Nút \"Chia việc\" không dễ thấy (vị trí, kích thước).",
+      "so_nguoi": 8,
+      "muc_do": "Cao",
+      "de_xuat": "Thêm nút \"Chia việc\" dạng button nổi bật ở trang nhóm hoặc tab dưới, kích thước đủ lớn, vị trí cố định."
+    },
+    {
+      "van_de": "Navigation menu sâu (3 cấp) và thiếu bottom tab bar.",
+      "so_nguoi": 8,
+      "muc_do": "Trung bình",
+      "de_xuat": "Thêm bottom tab bar 4 mục chính (Trang nhóm, Việc của tôi, Báo cáo, Cài đặt) để thay thế menu hamburger, làm giảm bước truy cập."
+    },
+    {
+      "van_de": "Nút (+ Thêm bằng chứng khác) nhỏ, không rõ và thiếu tùy chọn \"Không đồng ý (ẩn danh)\".",
+      "so_nguoi": 6,
+      "muc_do": "Trung bình",
+      "de_xuat": "Tăng kích thước nút (+ Thêm bằng chứng khác) và làm nổi bật, đồng thời thêm nút \"Không đồng ý (ẩn danh)\" ngay cạnh \"Gửi nhóm xác nhận\"."
+    },
+    {
+      "van_de": "M3 không cho đổi assignee hoặc gắn file ngay, phải vào từng việc sau khi chốt.",
+      "so_nguoi": 4,
+      "muc_do": "Cao",
+      "de_xuat": "Cho phép đổi assignee và gắn file ngay tại M3 (trước khi chốt), hiển thị các nút \"Đổi người\" và \"Đính kèm file\"."
+    },
+    {
+      "van_de": "Thiếu filter/sort và thông báo push.",
+      "so_nguoi": 5,
+      "muc_do": "Thấp",
+      "de_xuat": "Thêm filter và sắp xếp cho danh sách việc và bảng đóng góp, và triển khai thông báo push khi có cập nhật từ thành viên."
+    }
+  ],
+  "diem_tot": [
+    "Tự động nhận và ghi nhận file từ Drive/GitHub.",
+    "Gửi duyệt nhanh (một cú bấm).",
+    "Giao diện trực quan, hiển thị hoạt động rõ ràng."
+  ],
+  "ket_luan": "Người dùng đánh giá cao tính năng tự động hóa file và giao diện trực quan, nhưng vẫn gặp khó khăn trong việc định vị nút chính và tùy chọn quan trọng. Cải thiện navigation và bổ sung các state UI sẽ làm tăng tính sử dụng và thuyết phục người dùng dùng app này.",
+  "ty_le_tu_hoan_thanh": 1.0,
+  "da_kiem_dinh_llm": true,
+  "model_kiem_dinh": "openai/gpt-oss-120b"
+}

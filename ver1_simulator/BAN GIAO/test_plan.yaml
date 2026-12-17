@@ -1,0 +1,64 @@
+# ===================================================================
+#  KỊCH BẢN THỬ NGHIỆM PROTOTYPE (V1 & V2)
+#  Mô tả 5 màn hình (M1-M5) và 3 nhiệm vụ (NV1-NV3) khớp với output/4_prototype/index.html.
+#  Đặc tả chi tiết: xem SPEC.md.
+# ===================================================================
+
+ten_san_pham: "TeamPulse"
+link_prototype: "output/4_prototype/index.html  (thay bằng link Figma khi có)"
+
+man_hinh:
+  - "M1 Trang nhóm: vòng tiến độ đã xác nhận (vd 62%, tính theo nhiệm vụ được người khác xác nhận, không theo số lượt sửa file), trạng thái Xanh/Vàng/Đỏ kèm chữ, đếm ngược hạn nộp, dòng 'Tự ghi nhận từ Drive & GitHub', danh sách 'Việc sắp đến hạn', nút Chia việc."
+  - "M2 Chia việc: dán đề bài/yêu cầu đồ án, nút 'AI gợi ý việc'. Không cần dán tin nhắn nhóm."
+  - "M3 Xác nhận & gắn file: danh sách việc AI gợi ý, mỗi việc có người làm + hạn chót + file/thư mục Drive hoặc nhánh GitHub được gắn; bấm để đổi; nút 'Chốt & giao việc'."
+  - "M4 Việc của tôi: mỗi việc hiện hoạt động tự ghi nhận (vd 'Chuong2.docx · bạn sửa 6 lần, gần nhất hôm qua') nhưng nói rõ hoạt động không đồng nghĩa hoàn thành; người làm gửi duyệt và chờ thành viên khác xác nhận; có cài đặt nhắc riêng, không check-in hằng ngày."
+  - "M5 Bảng đóng góp: mỗi thành viên có số việc nhận / xong / đúng hạn + số bằng chứng; nút '+ Thêm bằng chứng khác' (thuyết trình, họp…) cho phần của mình; trạng thái xác nhận; 'Không đồng ý (ẩn danh)'; nút 'Gửi nhóm xác nhận' và 'Xuất PDF nộp GV'."
+
+nhiem_vu:
+  - id: NV1
+    ten: "Dán đề bài để AI chia việc, đổi người làm một việc, gắn việc 'Viết chương 2' với file Drive, rồi chốt giao việc"
+    duong_dung: "M1 → Chia việc (M2) → Dán đề bài → AI gợi ý việc → M3 → đổi người / gắn file → Chốt & giao việc"
+  - id: NV2
+    ten: "Xem TeamPulse đã tự ghi nhận hoạt động file chưa, rồi gửi một việc để thành viên khác duyệt"
+    duong_dung: "M1 → Việc của tôi (M4) → xem dòng hoạt động → Gửi duyệt → thấy trạng thái Chờ duyệt"
+  - id: NV3
+    ten: "Mở bảng đóng góp, thêm bằng chứng 'thuyết trình giữa kỳ' cho phần của bạn, rồi gửi cả nhóm xác nhận"
+    duong_dung: "M1 → Đóng góp (M5) → + Thêm bằng chứng khác → Gửi nhóm xác nhận"
+
+# Với V1, ghi rõ thao tác nào không có trên nguyên mẫu. Không chấm là hoàn thành
+# đầy đủ NV1/NV2 chỉ vì người dùng tìm được màn hình tương ứng.
+tieu_chi_theo_phien_ban:
+  1:
+    NV1: "Chỉ đánh giá khả năng tìm Chia việc, dán đề và chốt giao việc. V1 chưa đổi người hoặc gắn file tại M3; ghi 'không hỗ trợ' cho hai thao tác này."
+    NV2: "Chỉ đánh giá khả năng tìm Việc của tôi và xem hoạt động file. V1 đánh dấu xong trực tiếp, chưa có Gửi duyệt/Chờ duyệt; ghi 'không hỗ trợ' cho bước gửi duyệt."
+    NV3: "Đánh giá đường ☰ → Báo cáo → Đóng góp, thêm bằng chứng và gửi nhóm xác nhận."
+  2:
+    NV1: "Đánh giá đủ đổi người, gắn file Drive và chốt giao việc."
+    NV2: "Đánh giá đủ xem hoạt động, gửi duyệt và thấy Chờ duyệt; chưa có bước người khác xác nhận trên bản demo."
+    NV3: "Đánh giá đủ thêm bằng chứng và gửi nhóm xác nhận."
+
+phien_ban:
+  1:
+    ten: "V1 – wireframe low-fi (đen trắng, chưa có thanh tab)"
+    mo_ta: >
+      Bản phác thảo đen trắng. Không có thanh tab dưới cùng: mọi chức năng nằm trong menu ☰ ở góc trái
+      (Việc của tôi, Báo cáo). 'Bảng đóng góp' nằm sâu trong ☰ → Báo cáo → Đóng góp. Nút 'Chia việc' là
+      link chữ nhỏ ở cuối Trang nhóm. Ở M3 chưa gắn được file và chưa đổi được người làm (phải vào từng việc sau).
+      Ở M5, thêm bằng chứng là link chữ nhỏ; không có lựa chọn 'không đồng ý ẩn danh'.
+  2:
+    ten: "V2 – mockup hi-fi bấm được"
+    mo_ta: >
+      Bản có màu, nội dung thật. Thêm thanh tab dưới cùng: Nhóm / Việc của tôi / Đóng góp.
+      Nút tròn nổi '+ Chia việc' luôn hiện ở Trang nhóm. Ở M3 mỗi việc có chip người làm, chip hạn chót và
+      nút 📎 gắn file Drive/nhánh GitHub ngay tại chỗ. M4 hiện bằng chứng tự ghi nhận dưới mỗi việc.
+      Hoạt động file không tự làm nhiệm vụ hoàn thành; người phụ trách gửi duyệt và chờ thành viên khác xác nhận.
+      M5 có nút '+ Thêm bằng chứng khác' rõ ràng và lựa chọn 'Không đồng ý (ẩn danh)'.
+      Có thông báo xác nhận (toast) sau mỗi hành động quan trọng.
+    thay_doi_so_voi_v1:
+      - "Thêm thanh tab dưới cùng (Nhóm / Việc của tôi / Đóng góp) thay cho menu ☰"
+      - "Nút nổi '+ Chia việc' thay cho link chữ nhỏ"
+      - "Gắn file Drive/nhánh GitHub và đổi người làm ngay ở màn Xác nhận việc"
+      - "Hiện bằng chứng tự ghi nhận dưới mỗi việc để người dùng tin là hệ thống đã 'thấy' công sức"
+      - "Tách hoạt động file khỏi hoàn thành: người làm gửi duyệt, người khác xác nhận; tiến độ chỉ tính việc đã xác nhận"
+      - "Nút '+ Thêm bằng chứng khác' rõ ràng + lựa chọn 'Không đồng ý (ẩn danh)' ở bảng đóng góp"
+      - "Trạng thái Xanh/Vàng/Đỏ kèm chữ, thêm toast phản hồi sau mỗi hành động"

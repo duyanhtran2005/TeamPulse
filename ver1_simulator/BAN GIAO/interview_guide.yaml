@@ -1,0 +1,35 @@
+# ===================================================================
+#  KỊCH BẢN PHỎNG VẤN SÂU (6 phần)
+#  (Giới thiệu -> Bắt đầu -> Tạo tham khảo -> Tham quan tổng quát
+#   -> Suy ngẫm -> Kết thúc)
+# ===================================================================
+
+muc_tieu: >
+  Hiểu cách sinh viên chia việc, theo dõi tiến độ và xử lý khi có người không đóng
+  góp trong đồ án nhóm; tìm cảm xúc, động cơ và mâu thuẫn phía sau hành vi.
+
+phan:
+  - ten: "1. Giới thiệu"
+    cau_hoi:
+      - "Bạn giới thiệu sơ về mình nhé: năm mấy, ngành gì, ngoài học ra bạn hay làm gì?"
+  - ten: "2. Bắt đầu"
+    cau_hoi:
+      - "Học kỳ này bạn đang làm những đồ án nhóm nào? Nhóm thường bắt đầu như thế nào?"
+      - "Nhóm bạn chia việc ra sao? Ai là người chia?"
+  - ten: "3. Tạo tham khảo (kể ví dụ gần nhất)"
+    cau_hoi:
+      - "Kể mình nghe đồ án nhóm gần nhất từ lúc nhận đề đến lúc nộp. Lúc nào căng nhất?"
+      - "Lúc đó bạn cảm thấy thế nào? Bạn đã làm gì?"
+  - ten: "4. Tham quan tổng quát (đào sâu, tìm mâu thuẫn)"
+    cau_hoi:
+      - "Bạn từng phải làm thay phần của ai chưa? Vì sao bạn chọn làm thay thay vì nói ra?"
+      - "Bạn có từng báo giảng viên chưa? Điều gì khiến bạn báo hoặc không báo?"
+      - "Bạn theo dõi ai đang làm tới đâu bằng cách nào? Có khi nào không biết không?"
+      - "Nếu có một công cụ ghi lại ai làm gì, bạn thấy thoải mái hay khó chịu? Vì sao?"
+  - ten: "5. Suy ngẫm"
+    cau_hoi:
+      - "Theo bạn, một nhóm làm việc 'công bằng' trông như thế nào?"
+      - "Điều gì bạn ước giảng viên hoặc nhà trường làm khác đi?"
+  - ten: "6. Kết thúc"
+    cau_hoi:
+      - "Còn điều gì về chuyện làm nhóm mà mình chưa hỏi nhưng bạn muốn chia sẻ không?"

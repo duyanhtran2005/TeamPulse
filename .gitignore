@@ -1,0 +1,39 @@
+# Bí mật & biến môi trường (KHÔNG push lên Git)
+.env
+**/.env
+*.env.local
+!.env.example
+!**/.env.example
+
+# Môi trường ảo & gói thư viện
+.venv/
+.venv_runtime/
+venv/
+node_modules/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Dữ liệu local & SQLite
+demo_merged/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+
+# Thư mục tạm, bản mock & backup
+.tmp*/
+output_mock/
+backup/
+ver1_simulator/output/.usage*.json
+ver1_simulator/output/.models_cache.json
+ver1_simulator/output/.dead_models.json
+ver1_simulator/output/_loi_llm/
+
+# Hệ điều hành & trình soạn thảo
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

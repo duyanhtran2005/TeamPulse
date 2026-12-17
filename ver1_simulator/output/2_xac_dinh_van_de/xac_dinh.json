@@ -1,0 +1,384 @@
+{
+  "chu_de": [
+    {
+      "ten": "Thành viên không làm hoặc làm trễ gây áp lực làm thay",
+      "so_nguoi": 3,
+      "trich_dan": [
+        "[SV001 | khảo sát] Cuối kỳ trước, thằng member nhận làm API thì im lặng luôn. Tớ check 11h đêm ko commit thì tag nhẹ, nó bảo để mai. Sáng deadline 3h sáng nó push một cục code, conflict hết repo, tớ phải thức trắng đêm merge, deploy. Giờ điểm nhóm vẫn chia đều 10/10.",
+        "[SV003 | khảo sát] Học kỳ trước em cam kết phần ML model cho nhóm, tuần 3 phải nộp. Kết quả sếp startup nhờ em fix production bug gấp 2 ngày liền, em ở lại công ty đến 3h sáng. Trễ deadline nhóm, bị bạn nhóm (SV001) tag tên nhắc trên Zalo group. Em thấy tội lỗi lắm nhưng không dám giải thích chi tiết sợ bị coi là làm cớ, chỉ xin lỗi chung chung. Cuối kỳ cả nhóm được điểm như nhau, em cảm giác \"ăn cháo đá bát\" lắm ạ.",
+        "[SV004 | khảo sát] Học kỳ trước làm đồ án chuyên ngành, nhóm 5 người nhưng có 2 bạn chỉ đọc tên, không trả lời tin nhắn, không vào gọi video. Đến gần deadline hai bạn nộp file rác, copy lung tung từ mạng về. Tôi phải thức đến 4 giờ sáng viết lại toàn bộ phần của hai người đó để kịp nộp, còn phải lo bài tập về nhà cho các môn khác."
+      ]
+    },
+    {
+      "ten": "Sợ xung đột, im lặng, không dám báo giảng viên",
+      "so_nguoi": 3,
+      "trich_dan": [
+        "[SV006 | khảo sát] Mình ngại không dám nói nặng nên tối đó ở lại sửa lại. Chỉ mong mối quan hệ nhóm vẫn ổn thôi, mệt lắm á.",
+        "[SV007 | phỏng vấn] Sẽ làm mất mặt cả nhóm, điểm cả nhóm bị ảnh hưởng, sau này gặp mặt trên giảng đường cũng ngại.",
+        "[SV004 | phỏng vấn] Thường ngày tôi không báo vì sợ được nhìn là người đi mách, muốn giải quyết nội bộ"
+      ]
+    },
+    {
+      "ten": "Muốn công cụ tự động ghi nhận đóng góp, minh bạch",
+      "so_nguoi": 3,
+      "trich_dan": [
+        "[SV001 | khảo sát] Tự động merge code ko bị conflict, xong tính điểm theo dòng commit thực tế chứ đừng chia đều 10/10. Tớ lười check tiến độ từng đứa, muốn nó chạy mượt từ đầu.",
+        "[SV003 | khảo sát] Em muốn tool tự động track contribution từ GitHub commit, PR review, doc edit... rồi sinh dashboard public cho cả nhóm xem. Không cần meeting, không cần nhắc nhở, ai làm bao nhiêu hiện ra rõ ràng.",
+        "[SV004 | khảo sát] Tôi muốn nó tự động ghi nhận ai đã chỉnh sửa bao nhiêu lần, ai đã viết bao nhiêu từ, ai đã tham gia gọi video bao lâu, và xuất ra bảng thống kê rõ ràng để giảng viên chấm điểm công bằng."
+      ]
+    },
+    {
+      "ten": "Muốn chia điểm cá nhân dựa trên đóng góp thực tế",
+      "so_nguoi": 3,
+      "trich_dan": [
+        "[SV001 | phỏng vấn] công bằng = điểm đóng góp gắn với điểm cá nhân. không phải chia đều 10/10.",
+        "[SV009 | khảo sát] À, nếu có cây đũa thần thì mình muốn nó tự động sync lịch làm việc từ Google Calendar của cả nhóm, gợi ý khung giờ rảnh chung để set meeting, rồi tự động track ai commit gì, edit doc gì, comment gì trên GitHub/Notion, cuối kỳ xuất ra báo cáo đóng góp chi tiết cho giảng viên chấm điểm công bằng",
+        "[SV010 | phỏng vấn] Công bằng không phải chia đều điểm. Công bằng là: Điểm tương xứng với đóng góp."
+      ]
+    },
+    {
+      "ten": "Công cụ phải đơn giản, tích hợp Zalo/Drive, không cần học phức tạp",
+      "so_nguoi": 3,
+      "trich_dan": [
+        "[SV006 | khảo sát] Ưm... có cái gì đó tự động nhắc việc khi deadline đến mà không cần mình phải nhắc bạn bè á. Chứ mình ngại lắm. Thôi thì thôi, để rồi sẽ ổn.",
+        "[SV010 | phỏng vấn] Cung cấp template Drive/Zalo bot tự động: nhắc deadline, gom link file, sinh báo cáo tiến độ. Không bắt dùng Git/Notion/MS Teams - phức tạp, không ai dùng được.",
+        "[SV019 | phỏng vấn] Em chỉ cần: ai làm gì -> xong -> đẩy Drive/GitHub -> em merge. Công cụ càng đơn giản càng tốt. Nếu tool tự động track từ GitHub commit thì dc, còn phải nhập tay thì hok."
+      ]
+    }
+  ],
+  "chuoi_dien_giai": [
+    {
+      "observation": "Nhiều sinh viên mô tả việc phải thức đêm sửa code hoặc hoàn thành công việc của thành viên không đóng góp.",
+      "finding": "Free-riding dẫn đến gánh nặng làm thay không công bằng và mức căng thẳng cao.",
+      "insight": "Không có cách minh bạch để xác định đóng góp thực tế, sinh viên cảm thấy bị ép làm thay và không có cơ chế bảo vệ bản thân."
+    },
+    {
+      "observation": "Sinh viên thường bày tỏ nỗi sợ xung đột và không dám báo giảng viên về thành viên không làm việc.",
+      "finding": "Sợ ảnh hưởng quan hệ nhóm và bị coi là người khó chịu khiến họ im lặng và chấp nhận làm thay.",
+      "insight": "Cần một giải pháp tự động, ít can thiệp để hiện thị đóng góp mà không yêu cầu sinh viên phải đối mặt trực tiếp."
+    }
+  ],
+  "pain_points": [
+    {
+      "loai": "Bối cảnh",
+      "mo_ta": "Thành viên không làm hoặc làm trễ gây gánh nặng làm thay cho người khác, dẫn đến việc phải thức đêm sửa code hoặc hoàn thành công việc của người khác."
+    },
+    {
+      "loai": "Cảm xúc",
+      "mo_ta": "Sợ xung đột, im lặng, không dám báo giảng viên hoặc bạn bè về thành viên không đóng góp vì lo ảnh hưởng quan hệ và bị coi là người khó chịu."
+    },
+    {
+      "loai": "Chức năng",
+      "mo_ta": "Thiếu công cụ tự động ghi nhận đóng góp thực tế (commit, edit, tham gia meeting) khiến việc xác định ai làm gì dựa vào cảm nhận chủ quan."
+    },
+    {
+      "loai": "Bối cảnh",
+      "mo_ta": "Điểm nhóm được chia đều bất chấp mức độ đóng góp thực tế, tạo cảm giác không công bằng và giảm động lực đóng góp."
+    },
+    {
+      "loai": "Cảm xúc",
+      "mo_ta": "Lo lắng và stress khi phải làm thêm việc của người khác mà không có bằng chứng để bảo vệ bản thân."
+    },
+    {
+      "loai": "Chức năng",
+      "mo_ta": "Công cụ quản lý dự án phức tạp (Notion, Trello, Jira) đòi hỏi thời gian học và cập nhật thủ công, làm tăng gánh nặng thay vì giảm."
+    },
+    {
+      "loai": "Bối cảnh",
+      "mo_ta": "Thiếu cơ chế kiểm tra giữa kỳ hoặc phản hồi ẩn danh để phát hiện sớm vấn đề không đóng góp."
+    }
+  ],
+  "needs": [
+    "Nhận biết đóng góp thực tế của mỗi thành viên",
+    "Giảm áp lực làm thay vì không có bằng chứng bảo vệ",
+    "Tạo môi trường an toàn để phản hồi mà không sợ đối đầu",
+    "Đảm bảo điểm số phản ánh đóng góp thực tế",
+    "Giảm gánh nặng quản lý thủ công bằng cách tự động hóa",
+    "Tích hợp với công cụ mà sinh viên đã dùng (Zalo, Drive, GitHub)"
+  ],
+  "insights": [
+    {
+      "cau": "Khi thành viên không làm việc, những thành viên khác cảm thấy phải làm thay và lo lắng.",
+      "tension": "Sợ xung đột khiến họ im lặng và không báo cáo.",
+      "bang_chung": "Nhiều trích dẫn mô tả việc thức đêm sửa code của người khác và sợ báo giảng viên."
+    },
+    {
+      "cau": "Sinh viên muốn công cụ minh bạch ghi nhận đóng góp tự động.",
+      "tension": "Các công cụ hiện tại đòi hỏi nhập tay hoặc phức tạp, làm tăng gánh nặng.",
+      "bang_chung": "Các câu hỏi về muốn tự động track commit, edit, video call, và muốn tool đơn giản tích hợp Zalo/Drive."
+    },
+    {
+      "cau": "Điểm nhóm chia đều làm giảm cảm giác công bằng và động lực.",
+      "tension": "Sinh viên muốn điểm số phản ánh đóng góp thực tế.",
+      "bang_chung": "Các phản hồi về muốn chia điểm theo contribution, và sự không công bằng khi mọi người cùng điểm."
+    },
+    {
+      "cau": "Sinh viên sợ đối đầu khi phải chỉ ra thành viên không đóng góp.",
+      "tension": "Họ muốn giải quyết vấn đề mà không làm mất uy tín nhóm.",
+      "bang_chung": "Trích dẫn về im lặng, không dám ép, sợ bị coi là người khó chịu."
+    }
+  ],
+  "hieu_biet_top10": [
+    "Free-riding phổ biến gây gánh nặng làm thay và căng thẳng.",
+    "Sợ đối đầu khiến sinh viên im lặng không báo cáo vấn đề.",
+    "Sinh viên muốn công cụ tự động ghi nhận đóng góp từ GitHub, Drive, video.",
+    "Điểm nhóm chia đều được coi là không công bằng.",
+    "Cần cơ chế điểm cá nhân dựa trên contribution thực tế.",
+    "Công cụ phải đơn giản, tích hợp với Zalo/Drive, không cần học phức tạp.",
+    "Cần cảnh báo tự động khi thành viên chậm tiến độ.",
+    "Muốn báo cáo đóng góp rõ ràng để giảng viên chấm công bằng.",
+    "Sinh viên stress khi phải làm thêm việc mà không có bằng chứng bảo vệ.",
+    "Cần cơ chế phản hồi ẩn danh hoặc checkpoint giữa kỳ để can thiệp sớm."
+  ],
+  "nguyen_tac_thiet_ke": [
+    "Minh bạch tự động: Thu thập dữ liệu đóng góp từ các nguồn mà sinh viên đã dùng (GitHub, Drive, Zalo) mà không yêu cầu nhập tay.",
+    "Thấp độ can thiệp: Cung cấp thông tin mà không tạo áp lực giám sát; tránh hiển thị công khai chi tiết nếu gây stress.",
+    "Hỗ trợ quyết định công bằng: Xuất ra báo cáo đóng góp rõ ràng để giảng viên và nhóm sử dụng trong chấm điểm và phản hồi."
+  ],
+  "pov": "Sinh viên hay phải gánh việc trong đồ án nhóm cần được ghi nhận công sức công bằng mà không phải tự đi nhắc hay tố bạn, bởi vì họ muốn giữ hòa khí và bảo vệ kết quả chung nên thường im lặng làm thay dù cảm thấy bất công.",
+  "kiem_tra_pov": {
+    "user_centered": "FOcus trên trải nghiệm và nhu cầu của sinh viên trong làm việc nhóm.",
+    "evidence_based": "Được hỗ trợ bằng nhiều trích dẫn trực tiếp từ dữ liệu khảo sát và phỏng vấn.",
+    "specific": "Xác định rõ đối tượng (sinh viên hay gánh việc), nhu cầu (được ghi nhận công bằng mà không phải tố bạn) và nguyên nhân (muốn giữ hòa khí, bảo vệ kết quả chung).",
+    "open": "Không quy định một giải pháp cụ thể, để không gian cho các hướng thiết kế đa dạng.",
+    "actionable": "Gợi ý các bước thiết kế cụ thể như thu thập dữ liệu tự động và cung cấp báo cáo minh bạch."
+  },
+  "hmw": [
+    "Làm thế nào để bằng chứng đóng góp tự xuất hiện, để không ai phải là người lên tiếng một mình?",
+    "Làm thế nào để nhóm nhận biết sớm công việc đang chậm hoặc thiếu đóng góp mà không khiến thành viên cảm thấy bị giám sát?",
+    "Làm thế nào để những dạng đóng góp khác nhau được thể hiện đủ rõ để cả nhóm cùng xác nhận công bằng?"
+  ],
+  "hmw_chon": {
+    "so": 1,
+    "ly_do": "Câu HMW thứ nhất chạm đúng mâu thuẫn cốt lõi: sinh viên cần bằng chứng công bằng nhưng không muốn trở thành người công khai tố bạn hoặc phá vỡ hòa khí nhóm."
+  },
+  "empathy_map": {
+    "noi": [
+      "Giờ điểm nhóm vẫn chia đều 10/10. Báo thầy thì sợ bị bảo là cày cuốc, bạn bè cũng căng, nên thôi im luôn. (SV001)",
+      "Tôi chọn làm thay vì sợ nếu báo ra hoặc confrontation thì nhóm sẽ mất uy tín, điểm có thể bị trừ và tôi không muốn bị coi là người khó đối xử. (SV004)",
+      "Điểm nhóm ra, ai đóng góp nhiều đc ghi nhận (có thể chia điểm riêng), ai lười thì điểm thấp. (SV019)",
+      "Hiện tại: 'Công bằng' = chia đều 9.5. Người làm 70% và người làm 0% cùng điểm. Đó không công bằng. (SV010)",
+      "Tôi không quan tâm điểm nhóm chia đều hay không, miễn tên mình có trong danh sách tác giả. (SV013)"
+    ],
+    "nghi": [
+      "Lo lắng về GPA và học bổng nên chấp nhận gánh team để đảm bảo kết quả.",
+      "Cảm thấy bất công khi nỗ lực cá nhân không được ghi nhận tương xứng với điểm số.",
+      "Ngại va chạm, sợ bị đánh giá là 'kẻ mách lẻo' hoặc làm mất đoàn kết nhóm.",
+      "Muốn có một công cụ khách quan làm bằng chứng thay vì phải tự mình đối đầu với bạn bè.",
+      "Một số thành viên coi việc có người gánh team là điều hiển nhiên để tối ưu hóa thời gian cá nhân."
+    ],
+    "lam": [
+      "Thức trắng đêm (đến 3-4h sáng) để sửa code, merge conflict hoặc viết lại toàn bộ phần của thành viên khác.",
+      "Sử dụng Zalo, Google Drive, Notion, GitHub để phân công và theo dõi tiến độ.",
+      "Nhắc nhở nhẹ nhàng trên nhóm Zalo nhưng khi không hiệu quả thì âm thầm làm thay.",
+      "Copy code từ mạng hoặc dùng ChatGPT để đối phó với deadline khi không có thời gian làm thật.",
+      "Gửi tin nhắn riêng cho giảng viên trong trường hợp cực đoan khi thành viên hoàn toàn biến mất."
+    ],
+    "cam_thay": [
+      "Bực bội, ức chế khi gặp 'free rider' nhưng không thể lên tiếng.",
+      "Áp lực, kiệt sức vì vừa phải hoàn thành phần mình vừa phải gánh phần người khác.",
+      "Tội lỗi (đối với người bận rộn nhưng trễ deadline) hoặc thờ ơ (đối với người lười).",
+      "Lo sợ về sự xung đột trong mối quan hệ bạn bè sau đồ án.",
+      "Hụt hẫng khi giảng viên chỉ chấm điểm sản phẩm cuối cùng mà bỏ qua quá trình đóng góp."
+    ]
+  },
+  "personas": [
+    {
+      "ten": "Ngân - Người Gánh Team Tận Tụy",
+      "tuoi": 22,
+      "nam_nganh": "Năm 4, Hệ thống thông tin",
+      "trich_dan": "Tôi chọn làm thay vì sợ nếu báo ra hoặc confrontation thì nhóm sẽ mất uy tín.",
+      "tieu_su": "Là sinh viên giỏi, thường đảm nhận vai trò trưởng nhóm. Có xu hướng cầu toàn và chịu trách nhiệm cao với kết quả chung của nhóm.",
+      "muc_tieu": [
+        "Đạt GPA cao để giữ học bổng",
+        "Đảm bảo sản phẩm cuối cùng đạt chuẩn chất lượng",
+        "Tìm cách ghi nhận đóng góp công bằng mà không gây xung đột"
+      ],
+      "kho_khan": [
+        "Quá tải công việc do làm thay phần của thành viên lười",
+        "Thiếu công cụ chứng minh đóng góp thực tế với giảng viên",
+        "Áp lực tâm lý khi phải đóng vai 'người tốt' trong khi cảm thấy bất công"
+      ],
+      "hanh_vi": [
+        "Lập bảng phân công chi tiết trên Google Sheets",
+        "Nhắc nhở tiến độ hàng ngày qua Zalo",
+        "Âm thầm sửa lỗi và hoàn thiện bài vào đêm cuối trước deadline"
+      ],
+      "cong_cu": [
+        "Zalo",
+        "Google Drive",
+        "Google Sheets"
+      ],
+      "dong_co": "Trách nhiệm với vai trò trưởng nhóm và nỗi sợ bị trừ điểm chung."
+    },
+    {
+      "ten": "Thịnh - Người Tối Ưu Hóa Nỗ Lực",
+      "tuoi": 19,
+      "nam_nganh": "Năm 2, Khoa học máy tính",
+      "trich_dan": "Tôi không quan tâm điểm nhóm chia đều hay không, miễn tên mình có trong danh sách tác giả.",
+      "tieu_su": "Sinh viên làm thêm nhiều giờ (shipper), coi trọng việc qua môn hơn là điểm số tuyệt đối. Thấy các công cụ quản lý rườm rà là sự kiểm soát.",
+      "muc_tieu": [
+        "Qua môn với điểm C trở lên để giữ học bổng",
+        "Giảm thiểu thời gian dành cho các thủ tục quản lý nhóm",
+        "Hoàn thành phần việc ở mức tối thiểu để được chấp nhận"
+      ],
+      "kho_khan": [
+        "Thời gian biểu không ổn định do làm part-time",
+        "Không thành thạo các công cụ collab như GitHub, Notion",
+        "Cảm thấy bị áp lực bởi sự giám sát của trưởng nhóm"
+      ],
+      "hanh_vi": [
+        "Chỉ mở Zalo khi có thông báo @ tên",
+        "Làm bài vào 2-3h sáng trước ngày nộp",
+        "Nộp file zip qua Zalo thay vì commit lên GitHub để tránh conflict"
+      ],
+      "cong_cu": [
+        "Zalo",
+        "Google Drive"
+      ],
+      "dong_co": "Ưu tiên mưu sinh và giải trí, tận dụng tâm lý ngại xung đột của trưởng nhóm."
+    }
+  ],
+  "journey_map": [
+    {
+      "giai_doan": "Hình thành nhóm",
+      "hanh_dong": "Chia nhóm ngẫu nhiên hoặc rủ bạn thân, tạo group Zalo.",
+      "suy_nghi": "Hy vọng gặp được đồng đội cùng chí hướng và năng lực.",
+      "cam_xuc": 1,
+      "diem_dau": "Sự mơ hồ về năng lực thực tế của các thành viên.",
+      "co_hoi": "Thiết lập quy tắc chung (ground rules) về đóng góp ngay từ đầu."
+    },
+    {
+      "giai_doan": "Phân công công việc",
+      "hanh_dong": "Họp khởi động, chia task dựa trên thế mạnh, ghi vào Sheet/Notion.",
+      "suy_nghi": "Kế hoạch có vẻ ổn, mọi người đều đồng ý với phần việc của mình.",
+      "cam_xuc": 1,
+      "diem_dau": "Một số thành viên nhận việc quá sức hoặc nhận việc chỉ để 'có tên'.",
+      "co_hoi": "Sử dụng template phân công chuẩn hóa từ giảng viên."
+    },
+    {
+      "giai_doan": "Triển khai (Giữa kỳ)",
+      "hanh_dong": "Làm việc độc lập, cập nhật tiến độ (hoặc im lặng), nhắc nhở qua Zalo.",
+      "suy_nghi": "Tại sao bạn kia không trả lời tin nhắn? Liệu họ có đang làm không?",
+      "cam_xuc": 0,
+      "diem_dau": "Sự im lặng kéo dài của các 'free rider' gây lo lắng cho người gánh team.",
+      "co_hoi": "Thiết lập checkpoint giữa kỳ bắt buộc để demo tiến độ."
+    },
+    {
+      "giai_doan": "Khủng hoảng (Sát deadline)",
+      "hanh_dong": "Phát hiện code lỗi/thiếu, merge conflict, thức trắng đêm làm thay.",
+      "suy_nghi": "Không thể tin được là họ nộp file rác lúc này! Mình phải tự làm hết thôi.",
+      "cam_xuc": -2,
+      "diem_dau": "Kiệt sức về thể chất và phẫn nộ về tinh thần.",
+      "co_hoi": "Công cụ tự động track commit/edit để cảnh báo sớm sự trì trệ."
+    },
+    {
+      "giai_doan": "Nộp bài và Chấm điểm",
+      "hanh_dong": "Nộp sản phẩm cuối, nhận điểm nhóm chia đều.",
+      "suy_nghi": "Lại chia đều 10/10. Thật không công bằng cho công sức mình bỏ ra.",
+      "cam_xuc": -1,
+      "diem_dau": "Cảm giác bị lợi dụng và thất vọng về hệ thống đánh giá của nhà trường.",
+      "co_hoi": "Áp dụng cơ chế chấm điểm cá nhân dựa trên log đóng góp thực tế."
+    }
+  ],
+  "poems": {
+    "people": "Những 'siêu nhân' gánh team kiệt sức và những 'bóng ma' im lặng đến ngày nộp bài.",
+    "objects": "Những dòng commit GitHub lúc 3 giờ sáng và những file 'final_final_v2' trên Drive.",
+    "environment": "Phòng trọ đêm khuya, quán net, thư viện và những group Zalo đầy thông báo chưa đọc.",
+    "messages": "Những lời hứa 'đang làm' và những lời xin lỗi 'mình ốm' sát giờ G.",
+    "services": "Zalo để hối thúc, GitHub để lưu trữ, và bảng điểm chia đều đầy bất công."
+  },
+  "stakeholders": [
+    {
+      "ten": "Sinh viên gánh team",
+      "vai_tro": "Người điều phối và thực hiện chính",
+      "moi_quan_tam": "Sự công bằng trong điểm số, giảm tải áp lực công việc."
+    },
+    {
+      "ten": "Sinh viên free-ride",
+      "vai_tro": "Thành viên thụ động",
+      "moi_quan_tam": "Vượt qua môn với nỗ lực thấp nhất, tránh bị bóc phốt."
+    },
+    {
+      "ten": "Giảng viên",
+      "vai_tro": "Người hướng dẫn và đánh giá",
+      "moi_quan_tam": "Chất lượng sản phẩm cuối cùng, quản lý lớp học hiệu quả."
+    },
+    {
+      "ten": "Nhà trường/Khoa",
+      "vai_tro": "Đơn vị quản lý đào tạo",
+      "moi_quan_tam": "Chuẩn đầu ra của sinh viên, uy tín chất lượng đào tạo."
+    }
+  ],
+  "tom_tat_phong_van": [
+    {
+      "ma": "SV001",
+      "tom_tat": "Lead dev bị trauma vì merge conflict và bất công khi điểm nhóm chia đều dù một mình gánh team.",
+      "trich_dan": "điểm cuối kỳ về: nhóm 10/10, cá nhân 10/10. chia đều."
+    },
+    {
+      "ma": "SV004",
+      "tom_tat": "Trưởng nhóm tận tụy, chấp nhận làm thay phần người khác để giữ hòa khí và đảm bảo điểm số.",
+      "trich_dan": "Tôi chọn làm thay vì sợ nếu báo ra hoặc đối đầu thì nhóm sẽ mất uy tín"
+    },
+    {
+      "ma": "SV007",
+      "tom_tat": "Sinh viên Khoa học dữ liệu thường xuyên phải fix lỗi cho bạn vào phút chót và mong muốn track đóng góp tự động.",
+      "trich_dan": "Điểm cá nhân nên phản ánh đóng góp thật, không phải chia đều 100% cho cả nhóm."
+    },
+    {
+      "ma": "SV010",
+      "tom_tat": "Người quản lý nghiêm khắc, coi hệ thống điểm nhóm hiện tại là 'thiên đường cho kẻ lười'.",
+      "trich_dan": "Người chăm làm thay người lười -> cả hai cùng điểm -> người chăm kiệt sức, người lười lười tiếp."
+    },
+    {
+      "ma": "SV013",
+      "tom_tat": "Thành viên thụ động, làm việc đối phó và coi các công cụ quản lý là sự kiểm soát phiền phức.",
+      "trich_dan": "mình không quan tâm điểm nhóm chia đều hay không, miễn tên mình có trong danh sách tác giả."
+    },
+    {
+      "ma": "SV016",
+      "tom_tat": "Backend dev âm thầm sửa lỗi cho nhóm để giữ GPA và GitHub sạch, ngại va chạm trực tiếp.",
+      "trich_dan": "Thật sự mình chỉ muốn có thể nói ‘không’ khi việc quá nhiều mà không lo mất bạn bè."
+    },
+    {
+      "ma": "SV019",
+      "tom_tat": "Sinh viên thực tập full-time, mệt mỏi vì gánh team và muốn giảng viên check commit history để chấm điểm.",
+      "trich_dan": "Đừng để người khác phải gom rác code của bạn lúc 2h sáng."
+    },
+    {
+      "ma": "SV022",
+      "tom_tat": "Sinh viên chi tiết, đấu tranh chống lại định kiến phân chia việc theo giới tính và muốn có checkpoint giữa kỳ.",
+      "trich_dan": "Ai làm nhiều hơn, chất lượng tốt hơn thì điểm cá nhân cũng nên phản ánh điều đó."
+    },
+    {
+      "ma": "SV025",
+      "tom_tat": "Người đam mê quản trị dự án, đề xuất dùng template chuẩn và cơ chế phản hồi ẩn danh giữa kỳ.",
+      "trich_dan": "Tôi mong rằng giảng viên có thể cung cấp một khung công cụ quản lý dự án chuẩn cho mọi môn học có đồ án nhóm"
+    },
+    {
+      "ma": "SV028",
+      "tom_tat": "Sinh viên năm nhất năng động, muốn minh bạch dữ liệu nhưng lo ngại áp lực giám sát thời gian thực.",
+      "trich_dan": "Không phải chia đều giờ làm; mà chia đều trách nhiệm kết quả."
+    }
+  ],
+  "so_lieu_noi_bat": [
+    "33% chọn \"Năm 3\" ở câu \"Bạn là sinh viên năm mấy?\"",
+    "80% chọn \"2-3\" ở câu \"Học kỳ này bạn có bao nhiêu môn có đồ án/bài tập nhóm?\"",
+    "47% chọn \"Làm đúng phần được giao\" ở câu \"Trong nhóm, bạn thường đóng vai trò nào?\"",
+    "93% chọn \"Zalo/Messenger\" ở câu \"Nhóm bạn dùng công cụ nào để phối hợp?\"",
+    "3% chọn mức 4-5 (Rất hài lòng) cho câu \"Bạn hài lòng thế nào với cách chia việc trong nhóm gần nhất?\" (TB 2.4/5)",
+    "57% chọn mức 4-5 (Rất thường xuyên) cho câu \"Bạn có thường phải làm thay phần việc của thành viên khác không?\" (TB 3.4/5)",
+    "93% chọn \"Có người không làm hoặc làm trễ\" ở câu \"Những khó khăn lớn nhất khi làm nhóm của bạn là gì?\"",
+    "47% chọn \"Im lặng làm thay\" ở câu \"Khi có thành viên không làm phần của mình, bạn thường làm gì?\"",
+    "77% chọn mức 4-5 (Rất ngại) cho câu \"Bạn ngại đến mức nào khi phải báo giảng viên về thành viên không đóng góp?\" (TB 4.1/5)",
+    "73% chọn mức 4-5 (Rất muốn) cho câu \"Bạn muốn có một công cụ tự động ghi nhận đóng góp của từng thành viên đến mức nào?\" (TB 4.0/5)",
+    "90% chọn \"Lịch sử chỉnh sửa Google Docs/Drive\" ở câu \"Bạn sẵn sàng cho công cụ đó truy cập dữ liệu nào?\""
+  ],
+  "n_khao_sat": 30,
+  "n_phong_van": 10,
+  "models": [
+    "nvidia/nemotron-3-super-120b-a12b:free",
+    "google/gemma-4-31b-it:free"
+  ]
+}

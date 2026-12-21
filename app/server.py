@@ -435,7 +435,16 @@ def children_done(db, task_id):
 
 
 def snapshot(content):
-    return json.dumps(content, ensure_ascii=False, sort_keys=True)
+    # Review timestamps are UI metadata. Keep the original report format for
+    # independent tasks, but record real parent links so reparenting needs a vote.
+    tasks = []
+    for task in content["tasks"]:
+        item = task.copy()
+        item.pop("submitted_at", None)
+        if item.get("parent_id") is None:
+            item.pop("parent_id", None)
+        tasks.append(item)
+    return json.dumps({**content, "tasks": tasks}, ensure_ascii=False, sort_keys=True)
 
 
 def latest_report(db, tid):

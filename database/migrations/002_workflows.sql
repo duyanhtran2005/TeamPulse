@@ -227,7 +227,10 @@ SELECT g.id AS group_id,count(t.id) FILTER (WHERE t.status <> 'cancelled') AS to
         nullif(count(t.id) FILTER (WHERE t.status <> 'cancelled'),0),2) AS progress_percent
 FROM teampulse.groups g LEFT JOIN teampulse.tasks t ON t.group_id=g.id GROUP BY g.id;
 CREATE OR REPLACE VIEW teampulse.task_deadlines AS
-SELECT t.*, (t.due_at < now() AND t.status NOT IN ('confirmed','cancelled')) AS is_overdue
+-- Keep the original column order when setup replays this view after migration 003.
+SELECT t.id,t.group_id,t.title,t.description,t.scope_note,t.assignee_id,t.reviewer_id,
+       t.due_at,t.status,t.version,t.changed_by,t.change_reason,t.created_at,t.updated_at,
+       (t.due_at < now() AND t.status NOT IN ('confirmed','cancelled')) AS is_overdue
 FROM teampulse.tasks t;
 INSERT INTO public.teampulse_migrations(version) VALUES (2) ON CONFLICT DO NOTHING;
 COMMIT;

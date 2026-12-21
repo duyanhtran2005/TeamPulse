@@ -15,7 +15,7 @@ $$;
 DO $$
 DECLARE
     a uuid; b uuid; c uuid; g uuid; h uuid; t uuid; f uuid; e uuid; s uuid;
-    task_version integer; progress numeric;
+    task_version integer; progress numeric; child uuid;
 BEGIN
     INSERT INTO teampulse.users(email,display_name) VALUES ('leader-db-test@example.invalid','Leader test') RETURNING id INTO a;
     INSERT INTO teampulse.users(email,display_name) VALUES ('member-db-test@example.invalid','Member test') RETURNING id INTO b;
@@ -43,7 +43,16 @@ BEGIN
         VALUES (g,t,a,f,'A zero-byte file can be flagged by the backend') RETURNING id INTO e;
     PERFORM pg_temp.expect_error(format('INSERT INTO teampulse.evidence(group_id,submitted_by,file_id) VALUES (%L,%L,%L)',h,c,f),'foreign key');
     PERFORM pg_temp.expect_error(format('SELECT teampulse.submit_task(%L,%L,2,''bad actor'')',t,b),'cannot submit');
+    INSERT INTO teampulse.tasks(group_id,title,assignee_id,reviewer_id,changed_by,parent_id)
+        VALUES (g,'Child',a,b,a,t) RETURNING id INTO child;
+    PERFORM pg_temp.expect_error(format('UPDATE teampulse.tasks SET depends_on=%L,change_reason=''cycle'' WHERE id=%L',t,child),'Circular');
+    PERFORM pg_temp.expect_error(format('UPDATE teampulse.tasks SET parent_id=%L,change_reason=''cycle'' WHERE id=%L',child,t),'Circular');
+    PERFORM pg_temp.expect_error(format('SELECT teampulse.submit_task(%L,%L,2,''too early'')',t,a),'Unfinished child');
+    UPDATE teampulse.tasks SET status='cancelled',change_reason='No longer required' WHERE id=child;
     s := teampulse.submit_task(t,a,2,'Review this file',ARRAY[e]);
+    ASSERT EXISTS (SELECT FROM teampulse.pending_reviews WHERE task_id=t AND NOT warning), 'New submission is not overdue';
+    PERFORM pg_temp.expect_error(format('INSERT INTO teampulse.tasks(group_id,title,assignee_id,reviewer_id,changed_by,parent_id)
+        VALUES (%L,''Late child'',%L,%L,%L,%L)',g,a,b,a,t),'Parent task is locked');
     ASSERT (SELECT status='in_review' FROM teampulse.tasks WHERE id=t), 'Submit status';
     ASSERT (SELECT jsonb_array_length(evidence_snapshot)=1 FROM teampulse.submissions WHERE id=s), 'Evidence snapshot';
     ASSERT (SELECT progress_percent=0 FROM teampulse.group_progress WHERE group_id=g), 'Submission must not count as completion';

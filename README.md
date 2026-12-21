@@ -1,10 +1,26 @@
-# TeamPulse
+# TDTK_PLUS · TeamPulse
 
 > **Công sức tự lên tiếng – không ai phải “tố” ai.**
 
 **TeamPulse** là đồ án môn **Tư duy thiết kế (IE310)** tại Trường Đại học Công nghệ Thông tin (UIT – ĐHQG TP.HCM), giải quyết bài toán minh bạch đóng góp trong đồ án nhóm sinh viên mà không cần tự khai báo hằng ngày hay công khai phê bình nhau.
 
 Ứng dụng tách bạch ba lớp: **bằng chứng hoạt động** (file đính kèm, link Drive/GitHub), **quy trình công việc rõ người – rõ hạn** (7 trạng thái, phụ thuộc giữa các việc) và **xác nhận của con người** (người duyệt riêng, bảng đóng góp có đồng thuận chéo trước khi xuất PDF).
+
+Bản TDTK_PLUS phát triển từ [TeamPulse của nhóm](https://github.com/duyanhtran2005/TeamPulse), dựa trên commit `110727e`.
+
+## Phần bổ sung trong TDTK_PLUS
+
+- **Công việc cha–con.** Mỗi việc con có người phụ trách, người duyệt và hạn riêng. Việc cha chỉ được gửi duyệt sau khi các việc con đã được xác nhận hoặc hủy. Ứng dụng kiểm tra vòng lặp với quan hệ phụ thuộc.
+- **Lịch deadline.** Lịch tháng có mốc nộp đồ án, bộ lọc theo người hoặc trạng thái và liên kết mở chi tiết từng việc.
+- **Theo dõi duyệt.** Hàng đợi hiển thị thời gian từ lần gửi gần nhất. Tổng quan hiện cảnh báo từ 48 giờ.
+- **Báo cáo LaTeX.** [Bản thảo tiếng Việt và ghi chú chụp ảnh](docs/bao-cao/GHI_CHU_DEMO.md) nằm trong `docs/bao-cao/`. Phần Agent, ảnh demo chính và kiểm thử Agent sẽ được bổ sung sau khi tích hợp.
+
+## Việc cần làm tiếp theo
+
+- [ ] Tích hợp Agent và ghi rõ đầu vào, đầu ra, quyền thao tác và bước người dùng xác nhận.
+- [ ] Kiểm thử luồng Agent với các vai trò trưởng nhóm, thành viên và người duyệt. Ghi kết quả quan sát và lỗi còn lại.
+- [ ] Chụp ảnh demo thật, bổ sung phần Agent và hoàn thiện báo cáo theo mục tiêu 15 trang.
+- [ ] Thử nghiệm với nhóm sinh viên thực tế để đối chiếu các nhận định từ dữ liệu mô phỏng.
 
 ---
 
@@ -47,12 +63,15 @@ Yêu cầu **Python 3.10+** (không cần cài thêm thư viện ngoài để ch
 
 ```powershell
 cd app
-Copy-Item .env.example .env   # (tuỳ chọn) điền BLUE_LLM_KEY hoặc OPENROUTER_API_KEY nếu dùng AI
-.\chay-demo.bat
+.\chay-demo.bat --sample
 ```
 
 Mở trình duyệt tại **http://127.0.0.1:8767/**.
 
+- Đăng nhập bằng `demo_khanh` (trưởng nhóm) hoặc `demo_duy`, `demo_mai` (thành viên). Mật khẩu chung của các tài khoản minh họa là `TeamPulse@123`.
+- Thử mở **Hoàn thiện báo cáo** để xem các việc con. Dùng **Lịch deadline** để xem hạn và **Theo dõi duyệt** để kiểm tra việc khảo sát được tạo với thời gian chờ 50 giờ.
+- Chế độ mẫu dùng `app/data/teampulse_demo.sqlite3`. Chạy lại giữ dữ liệu đã tạo. Chạy `.\chay-demo.bat` để dùng cơ sở dữ liệu ứng dụng thông thường.
+- Các tính năng quản lý công việc chạy bằng SQLite. Muốn thử trợ lý AI gợi ý chia việc, tạo `app/.env` từ `app/.env.example` và cấu hình nhà cung cấp ở máy của bạn.
 - Muốn thử 2 vai trò cùng lúc (Trưởng nhóm & Thành viên), mở thêm một **cửa sổ ẩn danh**, tạo tài khoản thứ hai và dán link mời từ mục **Thành viên**.
 - Muốn đổi cổng hoặc dùng file SQLite sạch khác:
 

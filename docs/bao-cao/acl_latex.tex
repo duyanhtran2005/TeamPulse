@@ -1,0 +1,54 @@
+\documentclass[11pt]{article}
+\usepackage{acl}
+\usepackage{fontspec}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{url}
+
+\renewcommand{\abstractname}{Tóm tắt}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+
+% Khi ảnh đã có đúng tên, LaTeX tự thay khung giữ chỗ bằng ảnh.
+\newcommand{\demohinh}[4]{%
+  \begin{figure*}[t]
+    \centering
+    \IfFileExists{figures/#1.png}{%
+      \includegraphics[width=.94\textwidth,height=.36\textheight,keepaspectratio]{figures/#1.png}%
+    }{%
+      \fbox{\begin{minipage}[c][41mm][c]{.88\textwidth}
+        \centering
+        \textbf{Vị trí ảnh demo sẽ bổ sung}\par\medskip
+        #4\par\medskip
+        \small\texttt{\detokenize{figures/}#1.png}
+      \end{minipage}}%
+    }
+    \caption{#2}
+    \label{#3}
+  \end{figure*}%
+}
+
+\title{TeamPulse: Hỗ trợ quản lý công việc và minh bạch đóng góp trong đồ án nhóm sinh viên}
+
+% TODO: Điền họ tên, MSSV, nhóm và thông tin giảng viên theo phân công đã chốt.
+\author{Nhóm [điền mã nhóm và danh sách thành viên]\\
+  Môn Tư duy thiết kế (IE310)\\
+  Trường Đại học Công nghệ Thông tin, ĐHQG TP.HCM}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Trong đồ án nhóm sinh viên, thông tin về phân công và kết quả bàn giao thường nằm rải rác giữa tin nhắn, tệp và công cụ quản lý công việc. Điều này gây khó khăn khi theo dõi tiến độ và đối chiếu đóng góp vào cuối kỳ. Đồ án vận dụng năm bước Tư duy thiết kế để xây dựng TeamPulse, một ứng dụng kết nối phân công, bằng chứng và xác nhận của người duyệt. Dữ liệu khảo sát, phỏng vấn và thử nghiệm nguyên mẫu trong dự án được tạo bằng mô phỏng để hỗ trợ hình thành giả thuyết thiết kế. Bản demo phát triển thêm công việc cha--con, lịch hạn chót và theo dõi thời gian chờ duyệt. Báo cáo trình bày lý do chọn giải pháp, khác biệt giữa các bản thử và phạm vi đánh giá của từng nguồn kết quả.
+\end{abstract}
+
+\input{Sections/1-gioi-thieu}
+\input{Sections/2-qua-trinh-thuc-hien}
+\input{Sections/3-giai-phap-tuong-tu}
+\input{Sections/4-ket-luan}
+
+\bibliographystyle{acl_natbib}
+\bibliography{custom}
+\end{document}

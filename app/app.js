@@ -16,6 +16,7 @@ const icons = {
   download: '<path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/>',
   spark: '<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6ZM20 2v4M18 4h4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 4h2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   link: '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/>',
@@ -84,6 +85,9 @@ let aiModels = [];
 let busy = false;
 let polling = false;
 let searchTimer;
+let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let reviewClockKey = '';
+const reviewWarningHours = 48;
 
 const dialog = document.getElementById('dialog');
 const toastEl = document.getElementById('toast');
@@ -308,6 +312,8 @@ function renderShell() {
   const nav = [
     ['overview', 'Tổng quan', 'grid'],
     ['tasks', 'Công việc', 'task'],
+    ['calendar', 'Lịch deadline', 'calendar'],
+    ['reviews', 'Theo dõi duyệt', 'clock'],
     ['evidence', 'Bằng chứng', 'folder'],
     ['report', 'Bảng đóng góp', 'report'],
     ['members', 'Thành viên', 'users'],
@@ -386,6 +392,117 @@ function visibleTasks() {
   });
 }
 
+function childTasks(id) {
+  return tasks().filter(task => task.parent_id === id);
+}
+
+function childrenFinished(id) {
+  return childTasks(id).every(task => ['confirmed', 'cancelled'].includes(task.status));
+}
+
+function hierarchyMarkup(task) {
+  const parent = tasks().find(item => item.id === task.parent_id);
+  const children = childTasks(task.id).filter(item => item.status !== 'cancelled');
+  return `${parent ? `<button class="hierarchy-link" type="button" data-action="detail" data-id="${parent.id}">↳ ${esc(parent.title)}</button>` : ''}
+    ${children.length ? `<span class="pill teal">${children.filter(item => item.status === 'confirmed').length}/${children.length} việc con đã xác nhận</span>` : ''}`;
+}
+
+function reviewAge(task) {
+  if (task.status !== 'in_review' || !task.submitted_at) return null;
+  const value = task.submitted_at;
+  const timestamp = Date.parse(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
+  return Number.isNaN(timestamp) ? null : Math.max(0, (Date.now() - timestamp) / 3_600_000);
+}
+
+function waitingLabel(task) {
+  const hours = reviewAge(task);
+  if (hours === null) return 'Chưa có thời điểm gửi duyệt';
+  if (hours < 1) return 'Chờ dưới 1 giờ';
+  return `Chờ ${Math.floor(hours)} giờ`;
+}
+
+function reviewBadge(task) {
+  if (task.status !== 'in_review') return '';
+  return `<span class="pill ${reviewAge(task) >= reviewWarningHours ? 'warn' : ''}">${waitingLabel(task)}</span>`;
+}
+
+function reviewAlerts() {
+  return tasks().filter(task => reviewAge(task) !== null && reviewAge(task) >= reviewWarningHours)
+    .sort((left, right) => reviewAge(right) - reviewAge(left));
+}
+
+function currentReviewClockKey() {
+  return tasks().filter(task => task.status === 'in_review')
+    .map(task => `${task.id}:${Math.floor(reviewAge(task) ?? -1)}`).join(',');
+}
+
+function reviewAlertMarkup() {
+  const alerts = reviewAlerts();
+  if (!alerts.length) return '';
+  return `<section class="review-alert" aria-label="Cảnh báo chờ duyệt">
+    ${icon('clock')}<div><strong>${alerts.length} việc chờ duyệt từ ${reviewWarningHours} giờ</strong>
+    <p>${esc(alerts[0].title)} · ${waitingLabel(alerts[0])} · Người duyệt ${esc(memberById(effectiveReviewerId(alerts[0]))?.name || 'Chưa có')}</p></div>
+    ${btn('Xem việc chờ duyệt', 'nav', '', 'small', 'data-view="reviews"')}</section>`;
+}
+
+function reviewsView() {
+  const pending = visibleTasks().filter(task => task.status === 'in_review').sort((left, right) =>
+    (reviewAge(right) ?? -1) - (reviewAge(left) ?? -1));
+  return pageHead('Theo dõi duyệt', `Cảnh báo từ ${reviewWarningHours} giờ, tính từ lần gửi duyệt gần nhất.`) +
+    `<section class="panel review-queue"><div class="panel-header"><h2>${pending.length} việc chờ duyệt</h2></div>
+    ${pending.map(task => `<div class="review-queue-row"><div>
+      <button type="button" class="task-title" data-action="detail" data-id="${task.id}">${esc(task.title)}</button>
+      <p>Người duyệt ${esc(memberById(effectiveReviewerId(task))?.name || 'Chưa có')} · Gửi lúc ${task.submitted_at ? fmtDateTime(task.submitted_at) : 'Chưa ghi nhận'}</p>
+      </div>${reviewBadge(task)}</div>`).join('') || '<p class="planning-empty">Chưa có việc chờ duyệt.</p>'}</section>`;
+}
+
+function localDateKey(date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
+function calendarView() {
+  const year = calendarMonth.getFullYear();
+  const month = calendarMonth.getMonth();
+  const start = new Date(year, month, 1 - (calendarMonth.getDay() + 6) % 7);
+  const today = localDateKey(new Date());
+  const list = visibleTasks();
+  const dueDates = new Map();
+  for (const task of list) {
+    if (task.due) {
+      if (!dueDates.has(task.due)) dueDates.set(task.due, []);
+      dueDates.get(task.due).push(task);
+    }
+  }
+  const cells = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+    const key = localDateKey(date);
+    const items = dueDates.get(key) || [];
+    return `<div class="deadline-day ${date.getMonth() !== month ? 'outside-month' : ''} ${key === today ? 'is-today' : ''}" data-date="${key}">
+      <time datetime="${key}" aria-label="${fmtDate(key)}">${date.getDate()}</time>
+      ${key === team().due ? '<span class="project-deadline">Hạn đồ án</span>' : ''}
+      ${items.map(task => `<button type="button" class="calendar-task ${isOverdue(task) ? 'overdue' : ''}" data-action="detail" data-id="${task.id}" title="${esc(task.title)} · ${statusNames[task.status]}">
+        <i class="calendar-dot ${task.status}"></i><span>${esc(task.title)}</span>
+        <small>${esc(memberById(task.assignee)?.name || 'Chưa giao')}</small></button>`).join('')}</div>`;
+  }).join('');
+  const undated = list.filter(task => !task.due);
+  return pageHead('Lịch deadline', 'Chọn một công việc để xem chi tiết, bằng chứng và gửi duyệt.',
+    isLead() ? btn('Tạo công việc', 'new-task', 'plus', 'primary') : '') +
+    `<section class="panel deadline-calendar">
+      <div class="panel-header"><h2>Tháng ${month + 1} / ${year}</h2><div class="calendar-controls">
+        ${btn('←', 'calendar-prev', '', 'small', 'aria-label="Tháng trước"')}
+        ${btn('Hôm nay', 'calendar-today', '', 'small')}
+        ${btn('→', 'calendar-next', '', 'small', 'aria-label="Tháng sau"')}
+      </div></div>
+      <div class="calendar-filters"><label>Người phụ trách<select id="filter-user"><option value="">Tất cả thành viên</option><option value="unassigned" ${filterUser === 'unassigned' ? 'selected' : ''}>Chưa giao</option>${members().map(member => `<option value="${member.id}" ${String(member.id) === filterUser ? 'selected' : ''}>${esc(member.name)}</option>`).join('')}</select></label>
+      <label>Trạng thái<select id="filter-status"><option value="">Tất cả trạng thái</option>${Object.entries(statusNames).map(([key, label]) => `<option value="${key}" ${key === filterStatus ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div>
+      <div class="calendar-scroll"><div class="calendar-weekdays">${['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'].map(day => `<span>${day}</span>`).join('')}</div><div class="calendar-grid">${cells}</div></div>
+      <p class="calendar-legend">Màu trạng thái theo bảng công việc · Việc quá hạn có viền đỏ.</p>
+    </section>
+    <section class="panel undated-tasks"><div class="panel-header"><h2>Chưa đặt hạn (${undated.length})</h2></div>
+      ${undated.map(task => `<button class="button small" type="button" data-action="detail" data-id="${task.id}">${esc(task.title)}</button>`).join('') || '<p class="muted">Các việc đang hiển thị đều đã có hạn.</p>'}
+    </section>`;
+}
+
 function taskTable(list) {
   return `<div class="table-wrap"><table><thead><tr>
     <th>Công việc</th><th>Người phụ trách</th><th>Người duyệt</th><th>Trạng thái</th><th>Hạn chót</th><th><span class="sr-only">Chi tiết</span></th>
@@ -400,6 +517,7 @@ function taskTable(list) {
           <span class="task-check ${t.status === 'confirmed' ? 'done' : ''}">${t.status === 'confirmed' ? icon('check') : ''}</span>${esc(t.title)}
         </button>
         <div class="task-meta" style="padding-left:28px">
+          ${hierarchyMarkup(t)}${reviewBadge(t)}
           ${icon('file')}${evCount} bằng chứng
           ${depBlocked ? '<span>·</span><span class="pill warn">Chờ việc trước</span>' : ''}
           ${t.scope ? `<span>· ${esc(t.scope)}</span>` : ''}
@@ -431,6 +549,7 @@ function taskBoard(list) {
           ${isBlockedByDep(t) ? '<span class="pill warn">Chờ việc trước</span>' : ''}
         </div>
         <button type="button" class="task-title" data-action="detail" data-id="${t.id}">${esc(t.title)}</button>
+        <div class="task-hierarchy">${hierarchyMarkup(t)}${reviewBadge(t)}</div>
         <footer>
           <span>${owner ? avatarHtml(owner) : '<span class="muted" style="font-size:12px">Chưa giao</span>'}</span>
           <span class="deadline ${isDueSoon(t) ? 'soon' : ''}">${fmtDate(t.due)}</span>
@@ -505,6 +624,7 @@ function overviewView() {
           ${i === 0 ? `<div class="progress"><span style="width:${prog.pct || 0}%"></span></div>` : `<div class="metric-foot">${foot}</div>`}
         </div>`).join('')}
     </section>
+    ${reviewAlertMarkup()}
     <div class="dashboard-grid">
       <div>
         <section class="panel">${taskPanel(true)}</section>
@@ -817,6 +937,7 @@ function onboardingView() {
 
 function render() {
   if (!state) return;
+  reviewClockKey = currentReviewClockKey();
   if (!state.user) {
     renderLogin();
     return;
@@ -834,6 +955,8 @@ function render() {
   }
   const views = {
     overview: overviewView,
+    calendar: calendarView,
+    reviews: reviewsView,
     tasks: () => pageHead(
       'Công việc, rõ người rõ hạn.',
       '7 trạng thái chuẩn đặc tả, người duyệt riêng và phụ thuộc công việc.',
@@ -874,7 +997,7 @@ function memberOptions(selected, allowEmpty = false) {
     members().map(m => `<option value="${m.id}" ${String(selected ?? '') === String(m.id) ? 'selected' : ''}>${esc(m.name)}${m.role === 'lead' ? ' (Trưởng nhóm)' : ''}</option>`).join('');
 }
 
-function openTaskForm(id = null) {
+function openTaskForm(id = null, parentId = null) {
   if (!isLead()) return toast('Chỉ trưởng nhóm mới có quyền tạo hoặc sửa phân công.', true);
   const t = id ? tasks().find(x => x.id === id) : null;
   if (t && !editableStatuses.has(t.status)) return toast('Rút yêu cầu duyệt hoặc mở lại việc trước khi sửa chi tiết.', true);
@@ -891,6 +1014,7 @@ function openTaskForm(id = null) {
         <div class="field"><label for="tf-due">Hạn chót</label><input id="tf-due" name="Hạn chót" type="date" value="${esc(t?.due || '')}"></div>
         <div class="field"><label for="tf-scope">Phạm vi phụ trách</label><input id="tf-scope" name="Phạm vi" maxlength="200" value="${esc(t?.scope || '')}" placeholder="Ví dụ: Chương 2 · Thấu cảm"></div>
         <div class="field full"><label for="tf-dep">Chờ việc trước (phụ thuộc)</label><select id="tf-dep" name="depends_on"><option value="">Làm độc lập</option>${tasks().filter(x => x.id !== t?.id && x.status !== 'cancelled').map(x => `<option value="${x.id}" ${t?.depends_on === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>
+        <div class="field full"><label for="tf-parent">Công việc cha</label><select id="tf-parent" name="parent_id"><option value="">Công việc độc lập</option>${tasks().filter(x => x.id !== t?.id && editableStatuses.has(x.status)).map(x => `<option value="${x.id}" ${(t?.parent_id ?? parentId) === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select><small>Việc cha được gửi duyệt khi các việc con đã được xác nhận hoặc hủy.</small></div>
         <div class="field full"><label for="tf-source">Link tài liệu Drive / Repo GitHub</label><input id="tf-source" name="Link tài liệu" type="url" maxlength="1000" value="${esc(t?.source || '')}" placeholder="https://docs.google.com/… hoặc https://github.com/…"></div>
       </div>
       <div class="dialog-actions">${btn('Để sau', 'close')}<button type="submit" class="button primary">${t ? 'Lưu thay đổi' : 'Tạo công việc'}</button></div>
@@ -923,6 +1047,8 @@ function openTaskDetail(id) {
   const rev = memberById(revId);
   const dep = t.depends_on ? tasks().find(x => x.id === t.depends_on) : null;
   const depBlocked = dep && dep.status !== 'confirmed';
+  const unfinishedChildren = !childrenFinished(id);
+  const children = childTasks(id);
   const isMine = t.assignee === me().id;
   const isRev = revId === me().id && (t.assignee !== me().id || members().length === 1);
   const ev = team().evidence.filter(e => e.task_id === id && !e.event_id);
@@ -932,7 +1058,7 @@ function openTaskDetail(id) {
   if (['todo', 'changes_requested', 'blocked'].includes(t.status) && (isMine || isLead()) && t.assignee) {
     taskActions += btn('Bắt đầu làm', 'review-quick', 'task', 'primary', `data-id="${id}" data-act="start"`);
   }
-  if (['todo', 'in_progress', 'changes_requested'].includes(t.status) && isMine && !depBlocked) {
+  if (['todo', 'in_progress', 'changes_requested'].includes(t.status) && isMine && !depBlocked && !unfinishedChildren) {
     taskActions += btn('Gửi duyệt', 'review-quick', 'check', 'primary', `data-id="${id}" data-act="submit"`);
   }
   if (t.status === 'in_review' && isRev) {
@@ -957,6 +1083,9 @@ function openTaskDetail(id) {
     'Chi tiết công việc, bằng chứng và lịch sử duyệt',
     `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${statusBadge(t.status)}
+      ${reviewBadge(t)}
+      ${hierarchyMarkup(t)}
+      ${unfinishedChildren ? '<span class="pill warn">Còn việc con chưa hoàn thành</span>' : ''}
       ${depBlocked ? `<span class="pill warn">Chờ xác nhận: ${esc(dep.title)}</span>` : dep ? `<span class="pill teal">Sau việc: ${esc(dep.title)}</span>` : ''}
     </div>
     <p class="detail-description">${esc(t.description || 'Chưa có mô tả chi tiết.')}</p>
@@ -972,6 +1101,11 @@ function openTaskDetail(id) {
       ${isLead() && editableStatuses.has(t.status) && t.assignee ? btn('Nhắc việc (In-app)', 'remind', 'bell', 'small subtle', `data-id="${id}"`) : ''}
     </div>
 
+    <div class="detail-section">
+      <div class="subtask-heading"><h3>Công việc con (${children.length})</h3>
+      ${isLead() && editableStatuses.has(t.status) ? btn('Thêm việc con', 'new-subtask', 'plus', 'small', `data-id="${id}"`) : ''}</div>
+      ${children.map(child => `<div class="subtask-row"><button type="button" class="task-title" data-action="detail" data-id="${child.id}">${esc(child.title)}</button>${statusBadge(child.status)}<small>${esc(memberById(child.assignee)?.name || 'Chưa giao')} · ${fmtDate(child.due)}</small></div>`).join('') || '<p class="muted">Chưa có công việc con.</p>'}
+    </div>
     <div class="detail-section">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <h3>Bằng chứng (${ev.length})</h3>
@@ -1172,6 +1306,7 @@ document.addEventListener('click', event => {
         break;
       case 'nav':
         view = el.dataset.view;
+        tab = 'all';
         search = '';
         filterStatus = '';
         filterUser = '';
@@ -1195,6 +1330,18 @@ document.addEventListener('click', event => {
         break;
       case 'new-task':
         openTaskForm();
+        break;
+      case 'new-subtask':
+        openTaskForm(null, Number(id));
+        break;
+      case 'calendar-prev':
+      case 'calendar-next':
+        calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + (action === 'calendar-next' ? 1 : -1), 1);
+        render();
+        break;
+      case 'calendar-today':
+        calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        render();
         break;
       case 'edit-task':
         openTaskForm(Number(id));
@@ -1391,6 +1538,7 @@ document.addEventListener('submit', event => {
           assignee: val('assignee') ? Number(val('assignee')) : null,
           reviewer: val('reviewer') ? Number(val('reviewer')) : null,
           depends_on: val('depends_on') ? Number(val('depends_on')) : null,
+          parent_id: val('parent_id') ? Number(val('parent_id')) : null,
         };
         if (editId) {
           payload.task = editId;
@@ -1570,7 +1718,7 @@ document.addEventListener('input', event => {
     search = event.target.value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      if (view !== 'tasks') view = 'tasks';
+      if (!['tasks', 'calendar', 'reviews'].includes(view)) view = 'tasks';
       const pos = event.target.selectionStart;
       render();
       const next = document.getElementById('search');
@@ -1606,7 +1754,7 @@ setInterval(async () => {
   try {
     const next = await readState();
     const nextJson = JSON.stringify(next);
-    if (nextJson !== lastStateJson) {
+    if (nextJson !== lastStateJson || reviewClockKey !== currentReviewClockKey()) {
       lastStateJson = nextJson;
       state = next;
       render();

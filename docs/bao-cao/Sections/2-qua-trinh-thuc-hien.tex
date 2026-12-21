@@ -1,0 +1,133 @@
+\section{Quá trình thực hiện}
+
+Nhóm vận dụng năm bước Tư duy thiết kế gồm thấu cảm, xác định vấn đề, lên ý tưởng, tạo nguyên mẫu và thử nghiệm \citep{stanford2018}. Các bước tạo thành một chu trình. Phản hồi từ nguyên mẫu giúp nhóm xem lại giả thuyết về người dùng, điều chỉnh cách tổ chức thông tin và chọn luồng cần triển khai trước trong bản demo.
+
+\subsection{Thấu cảm}
+
+\paragraph{Đối tượng hướng tới.}
+Đề tài tập trung vào nhóm sinh viên thực hiện đồ án theo học kỳ. Nhóm có thể chia việc theo chuyên môn như khảo sát, viết nội dung, thiết kế nguyên mẫu, lập trình và trình bày. Một số đầu ra có thể giao riêng, trong khi những đầu ra tổng hợp cần nhiều người phối hợp. Vì vậy, bước thấu cảm khảo sát cả tình huống thành viên xử lý công việc riêng và tình huống cả nhóm phụ thuộc vào một lần bàn giao.
+
+\paragraph{Nguồn dữ liệu mô phỏng.}
+Kho nghiên cứu TeamPulse ghi nhận 30 phản hồi khảo sát và 10 hội thoại phỏng vấn được tạo theo kịch bản bằng mô hình ngôn ngữ \citep{teampulse}. Bảng hỏi bao quát trải nghiệm phân công, cách trao đổi, tình huống làm thay và mong muốn ghi nhận công sức. Phỏng vấn mô phỏng giúp khai triển các bối cảnh khác nhau phía sau câu trả lời ngắn trong bảng hỏi. Các phản hồi được dùng để hình thành giả thuyết thiết kế. Chúng không đại diện cho tần suất các vấn đề trong quần thể sinh viên.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Xr@{}}
+\toprule
+Chỉ báo trong bộ khảo sát mô phỏng & Tỷ lệ\\
+\midrule
+Chọn có người không làm hoặc làm trễ là một khó khăn & 93\%\\
+Chọn mức 4--5 về tần suất làm thay & 57\%\\
+Chọn mức 4--5 về mức độ ngại báo giảng viên & 77\%\\
+Chọn mức 4--5 về mong muốn có công cụ ghi nhận đóng góp & 73\%\\
+\bottomrule
+\end{tabularx}
+\caption{Một số kết quả trong 30 phản hồi mô phỏng.}
+\label{tab:thaucam}
+\end{table}
+
+Bảng~\ref{tab:thaucam} gợi ra hai nhu cầu cần xem xét cùng nhau. Nhóm cần biết sớm việc nào có khả năng trễ để điều chỉnh trước khi tới hạn. Mỗi người cũng cần có cách giải thích phần việc mình thực hiện với ít áp lực đối đầu. Điều này dẫn đến yêu cầu hiển thị tiến độ theo công việc và bằng chứng, đồng thời giữ phản hồi trong phạm vi của người có liên quan.
+
+\paragraph{Hai tình huống đại diện.}
+Một trưởng nhóm theo dõi nhiều đầu việc có thể nhận ra một thành viên chưa bàn giao, nhưng không biết phần đó đang vướng ở giai đoạn nào. Một thành viên phụ trách tổng hợp có thể sửa hoặc viết thêm vào tài liệu chung, nhưng cuối kỳ khó chỉ ra phần mình đã làm. Tình huống đầu cần tín hiệu sớm về hạn, phụ thuộc và người chịu trách nhiệm. Tình huống sau cần một nơi gắn phạm vi đóng góp và tài liệu minh chứng vào công việc.
+
+\subsection{Xác định vấn đề}
+
+\paragraph{Tổng hợp phát hiện.}
+Nhóm sử dụng bản đồ thấu cảm và hành trình người dùng để xác định ba thời điểm dễ thất lạc thông tin. Khi phân công, tên việc có thể quá rộng và thiếu tiêu chí bàn giao. Khi thực hiện, tệp mới và phản hồi có thể nằm ở các kênh khác nhau. Khi tổng kết, nhóm phải dựng lại lịch sử từ nhiều nguồn. Cùng một cơ chế gắn người phụ trách, phạm vi và bằng chứng với công việc có thể hỗ trợ cả ba thời điểm.
+
+\paragraph{Phát biểu vấn đề.}
+Sinh viên làm đồ án nhóm cần một cách thống nhất để nhìn thấy ai đang làm việc gì, kết quả nào đã được kiểm tra và phần đóng góp nào có bằng chứng, từ đó giảm công sức tổng hợp và làm rõ các vướng mắc trước hạn nộp.
+
+\paragraph{Câu hỏi định hướng.}
+Làm thế nào để nhóm ghi nhận công sức trong chính lúc phân công, bàn giao và duyệt việc, với lượng thao tác vừa đủ để thành viên duy trì sử dụng?
+
+\paragraph{Tiêu chí thiết kế.}
+Một công việc cần có danh tính rõ ràng và có thể truy về bằng chứng. Mỗi lần gửi duyệt cần xác định được kết quả và người xem xét. Một báo cáo đóng góp cần cho biết trạng thái xác nhận của nhóm. Giao diện cũng cần hỗ trợ xem nhanh hạn và trạng thái để người dùng biết việc nào cần hành động trước.
+
+\subsection{Lên ý tưởng}
+
+Nhóm phát triển các phương án theo ba hướng gồm ghi nhận bằng chứng, nhắc và giải thích tình trạng công việc, và tổng hợp đóng góp cuối kỳ. Nhóm cân nhắc mức độ giải quyết vấn đề, công sức nhập liệu, mức khả thi trong học kỳ và quyền riêng tư. Ma trận ý tưởng và storyboard trong kho nghiên cứu lưu phần khảo sát các phương án \citep{teampulse}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}p{.28\columnwidth}X@{}}
+\toprule
+Phương án & Vai trò trong giải pháp\\
+\midrule
+Bằng chứng theo việc & Gắn tệp hoặc liên kết với người và phần việc cụ thể.\\
+Theo dõi tình trạng & Cho nhóm biết hạn, việc bị chặn và việc chờ duyệt lâu.\\
+Bảng đóng góp & Tổng hợp việc đã xác nhận và cho nhóm xem lại báo cáo.\\
+\bottomrule
+\end{tabularx}
+\caption{Ba hướng ý tưởng được kết hợp trong TeamPulse.}
+\end{table}
+
+Một bảng đếm số lần chỉnh sửa hay số lần gửi tệp có thể phản ánh hoạt động, nhưng khó biểu đạt phần việc cần nghiên cứu, trao đổi hoặc trình bày. Nhóm chọn công việc và kết quả được người duyệt xác nhận làm đơn vị để đọc tiến độ. Đóng góp ngoài hệ thống vẫn có thể được bổ sung bằng mô tả, liên kết hoặc tệp gắn với công việc. Từ lựa chọn này, ba hướng ý tưởng được ghép thành một quy trình có điểm bắt đầu là phân công và điểm kết thúc là xác nhận.
+
+\subsection{Tạo nguyên mẫu}
+
+\paragraph{Nguyên mẫu V1.}
+V1 là wireframe độ chi tiết thấp dùng để xem cấu trúc màn hình và thứ tự thao tác. V1 cho thấy các khái niệm chính như công việc, bằng chứng và báo cáo đóng góp. Một số thao tác trong kịch bản, gồm đổi người phụ trách, gắn tệp và gửi duyệt, chưa thực hiện trọn vẹn trên phiên bản này. Giới hạn đó được tính đến khi đọc kết quả thử nghiệm.
+
+\paragraph{Nguyên mẫu V2.}
+V2 là mockup tương tác có độ chi tiết cao hơn. Mục tiêu là cho người dùng mô phỏng đi qua các màn hình liên quan, giúp nhóm quan sát trong kịch bản những bước nào dễ gây nhầm lẫn. Hai nguyên mẫu phục vụ đánh giá thiết kế. Kho nghiên cứu lưu ảnh và tệp HTML của chúng \citep{teampulse}.
+
+\paragraph{Bản demo hiện tại.}
+Bản demo dùng HTML, CSS và JavaScript ở trình duyệt, máy chủ Python để xử lý quy trình, và SQLite để lưu dữ liệu đang chạy. Thiết kế PostgreSQL trong thư mục \texttt{database/} là tài liệu chuẩn bị cho khả năng triển khai mở rộng. Các thao tác gắn liên kết Drive hoặc GitHub là một cách bổ sung bằng chứng trong demo. Khả năng đồng bộ hoạt động từ các nền tảng này thuộc phạm vi định hướng của đề tài.
+
+\paragraph{Luồng công việc.}
+Trưởng nhóm tạo việc, chọn người phụ trách, hạn và người duyệt. Thành viên gửi tệp hoặc liên kết kèm kết quả, sau đó gửi yêu cầu duyệt. Người duyệt xem bằng chứng rồi xác nhận hoặc yêu cầu chỉnh sửa. Trạng thái đã xác nhận được dùng khi tổng hợp tiến độ. Bản demo hỗ trợ việc cha--con để chia một đầu ra lớn thành các phần có trách nhiệm riêng. Khi còn việc con chưa xác nhận hoặc chưa hủy, việc cha chưa thể gửi duyệt.
+
+\paragraph{Lịch và hàng đợi duyệt.}
+Lịch tháng hiển thị hạn công việc và hạn đồ án. Người dùng có thể lọc theo thành viên hoặc trạng thái rồi mở chi tiết công việc từ lịch. Hàng đợi duyệt sắp công việc theo thời gian chờ. Bản hiện tại dùng mốc cảnh báo 48 giờ, tính từ lần gửi duyệt gần nhất. Nhóm có thể dùng tín hiệu này để phát hiện tình huống công việc đã được bàn giao nhưng chưa được xem xét.
+
+\paragraph{Bảng đóng góp.}
+TeamPulse tổng hợp những việc đã được xác nhận và bằng chứng liên quan trong bảng đóng góp. Luồng chốt báo cáo có phiên bản và cho phép các thành viên xác nhận hoặc nêu ý kiến khi chưa đồng thuận. Cách tổ chức này giúp nhóm xem lại cùng một bộ thông tin trước bước in hoặc lưu PDF.
+
+\paragraph{Trợ lý AI trong demo hiện tại.}
+Kho ứng dụng có chức năng gợi ý chia việc từ đề bài hoặc tài liệu khi dịch vụ được cấu hình. Gợi ý để người phụ trách xem xét trước khi tạo công việc. Phần Agent dự kiến tích hợp sẽ được mô tả theo chức năng, quyền thao tác và dữ liệu thực sự có trong bản demo sau.
+
+% TODO-AGENT: Điền tên Agent, vị trí, đầu vào, đầu ra và bước người dùng xác nhận.
+% TODO-AGENT: Ghi rõ thao tác nào Agent chỉ gợi ý, thao tác nào được quyền thực hiện.
+% TODO-DEMO: Dùng ảnh chụp ứng dụng thật, che tên/email/file riêng tư nếu xuất hiện.
+
+\demohinh{demo-tong-quan}{Tổng quan bản demo chính sau khi hoàn tất tích hợp.}{fig:demo-overview}
+  {Chụp trang tổng quan, gồm thanh điều hướng, tiến độ, việc đến hạn và vị trí mở Agent.}
+\demohinh{demo-cong-viec-duyet}{Luồng công việc cha--con, bằng chứng và duyệt việc.}{fig:demo-review}
+  {Chụp chi tiết của một việc, thể hiện người phụ trách, người duyệt, việc con hoặc bằng chứng, và trạng thái gửi duyệt.}
+\demohinh{demo-lich-cho-duyet}{Lịch hạn chót và hàng đợi công việc chờ duyệt.}{fig:demo-calendar}
+  {Chụp lịch có việc mẫu và màn hình theo dõi duyệt có một cảnh báo từ 48 giờ. Có thể ghép hai ảnh của cùng một phiên demo.}
+\demohinh{demo-agent}{Luồng sử dụng Agent trên bản demo sau khi tích hợp.}{fig:demo-agent}
+  {Chụp vị trí mở Agent, một yêu cầu mẫu, đầu ra hiển thị và bước xác nhận của người dùng nếu luồng có bước đó.}
+
+\subsection{Thử nghiệm}
+
+\paragraph{Thiết kế thử nghiệm nguyên mẫu.}
+Kho nghiên cứu đưa ra các nhiệm vụ mô phỏng về chia việc và gắn tài liệu, gửi duyệt một việc, và dùng bảng đóng góp. Mỗi phiên bản có 10 lượt thử mô phỏng. Chỉ số SUS được dùng để tổng hợp cảm nhận về khả dụng trên thang điểm từ 0 đến 100 \citep{brooke1996}. Kết quả của mô hình có giá trị định hướng chỉnh sửa và cần được kiểm chứng với người dùng thực tế.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Xrr@{}}
+\toprule
+Chỉ số mô phỏng & V1 & V2\\
+\midrule
+Số lượt thử & 10 & 10\\
+SUS trung bình & 31,2 & 56,8\\
+Mức độ muốn dùng, trên 5 & 2,3 & 3,1\\
+\bottomrule
+\end{tabularx}
+\caption{Kết quả thử nghiệm mô phỏng theo tài liệu nghiên cứu TeamPulse.}
+\label{tab:sus}
+\end{table}
+
+Bảng~\ref{tab:sus} cho thấy chênh lệch 25,6 điểm giữa hai lượt đánh giá mô phỏng. Một số thao tác chưa có trong V1 và một số lời kể có nhắc đến việc cần gợi ý. Dữ liệu V2 cũng chứa thời gian rất ngắn ở một số lượt. Vì vậy, báo cáo dùng số liệu này để chỉ ra các điểm ưu tiên xem lại giao diện. Báo cáo chưa xác nhận được tỷ lệ tự hoàn thành hay thời gian thao tác của sinh viên thực tế.
+
+\paragraph{Kiểm tra chức năng trên bản demo.}
+Các kiểm tra ở bản demo hiện tại tập trung vào hành vi của phần mềm. Những tình huống đã kiểm tra gồm giữ dữ liệu khi nâng cấp SQLite, tạo và hiển thị quan hệ cha--con, từ chối vòng lặp, chặn gửi duyệt việc cha còn việc con chưa hoàn tất, lọc lịch theo người phụ trách và tính lại thời gian chờ khi gửi duyệt lần mới. Kết quả kiểm tra chức năng giúp đối chiếu ứng dụng với quy tắc thiết kế. Điểm SUS trong Bảng~\ref{tab:sus} thuộc hai nguyên mẫu mô phỏng.
+
+% TODO-AGENT-TEST: Sau tích hợp, ghi kịch bản, dữ liệu đầu vào, kết quả mong đợi,
+% kết quả quan sát và lỗi còn lại. Chỉ cập nhật kết luận khi đã chạy thử.

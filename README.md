@@ -1,4 +1,4 @@
-# TDTK_PLUS · TeamPulse
+# TeamPulse
 
 > **Công sức tự lên tiếng – không ai phải “tố” ai.**
 
@@ -6,9 +6,7 @@
 
 Ứng dụng tách bạch ba lớp: **bằng chứng hoạt động** (file đính kèm, link Drive/GitHub), **quy trình công việc rõ người – rõ hạn** (7 trạng thái, phụ thuộc giữa các việc) và **xác nhận của con người** (người duyệt riêng, bảng đóng góp có đồng thuận chéo trước khi xuất PDF).
 
-Bản TDTK_PLUS phát triển từ [TeamPulse của nhóm](https://github.com/duyanhtran2005/TeamPulse), dựa trên commit `110727e`.
-
-## Phần bổ sung trong TDTK_PLUS
+## Cải tiến lập kế hoạch và theo dõi duyệt
 
 - **Công việc cha–con.** Mỗi việc con có người phụ trách, người duyệt và hạn riêng. Việc cha chỉ được gửi duyệt sau khi các việc con đã được xác nhận hoặc hủy. Ứng dụng kiểm tra vòng lặp với quan hệ phụ thuộc.
 - **Lịch deadline.** Lịch tháng có mốc nộp đồ án, bộ lọc theo người hoặc trạng thái và liên kết mở chi tiết từng việc.

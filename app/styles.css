@@ -63,3 +63,85 @@ body{background:radial-gradient(ellipse at 90% 0,#e8f3fa 0,transparent 50%),#eef
 .bar-track{height:10px;border-radius:999px;background:#e4ebf2;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar-fill{height:100%;background:linear-gradient(90deg,#00a7a4,#008983);border-radius:999px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media(max-width:760px){.report-charts{grid-template-columns:1fr}}
+
+/* Task hierarchy, deadline planning and review queue. */
+.hierarchy-link {
+  display: inline-block;
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: #087e78;
+  font-size: 12px;
+  text-align: left;
+}
+.task-hierarchy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.subtask-heading, .subtask-row, .review-queue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.subtask-heading { margin-bottom: 12px; }
+.subtask-heading h3 { margin: 0; }
+.subtask-row { padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.subtask-row .task-title { flex: 1; min-width: 140px; }
+.subtask-row small { color: var(--muted); }
+.review-alert {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 18px 22px;
+  margin: 0 0 22px;
+  border: 1px solid #f1d2a0;
+  border-radius: 14px;
+  background: #fff8e9;
+  color: #855519;
+}
+.review-alert > svg { width: 25px; height: 25px; flex-shrink: 0; }
+.review-alert > div { flex: 1; min-width: 0; }
+.review-alert strong { font-size: 14px; }
+.review-alert p { margin-top: 5px; font-size: 12px; overflow-wrap: anywhere; }
+.review-queue-row { padding: 19px 23px; border-top: 1px solid var(--line); }
+.review-queue-row > div { min-width: 0; }
+.review-queue-row .task-title { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.review-queue-row p { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.review-queue-row .pill { flex-shrink: 0; }
+.planning-empty { padding: 20px 24px; color: var(--muted); }
+.calendar-controls { display: flex; gap: 6px; }
+.calendar-filters { display: flex; gap: 14px; padding: 0 22px 18px; flex-wrap: wrap; }
+.calendar-filters label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.calendar-filters select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: white; }
+.calendar-scroll { overflow-x: auto; }
+.calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 680px; }
+.calendar-weekdays { background: #f3f7fb; border-block: 1px solid var(--line); }
+.calendar-weekdays span { padding: 12px; text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; }
+.deadline-day { min-height: 116px; padding: 9px 6px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 0; }
+.deadline-day:nth-child(7n) { border-right: 0; }
+.deadline-day > time { display: inline-grid; place-items: center; width: 25px; height: 25px; margin-bottom: 5px; font-size: 12px; color: var(--ink); border-radius: 50%; }
+.deadline-day.outside-month { background: #f7f9fc; }
+.deadline-day.outside-month > time { color: #929eae; }
+.deadline-day.is-today > time { color: white; background: #009b91; font-weight: 700; }
+.calendar-task { display: block; width: 100%; text-align: left; padding: 7px; margin: 4px 0; border-radius: 7px; border: 1px solid #dce8ec; background: #f0f8f7; color: #235854; }
+.calendar-task:hover { background: #def2ec; border-color: #75b5a6; }
+.calendar-task > span { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.calendar-task small { display: block; font-size: 10px; margin-top: 3px; color: #536e77; }
+.calendar-task.overdue { border-color: #df9b94; background: #fff3ef; }
+.calendar-dot { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: #8a9bae; }
+.calendar-dot.in_progress { background: #069e9b; }
+.calendar-dot.in_review { background: #d58a0c; }
+.calendar-dot.confirmed { background: #148464; }
+.calendar-dot.changes_requested, .calendar-dot.blocked { background: #d06550; }
+.calendar-dot.cancelled { background: #9e8bb0; }
+.calendar-legend { padding: 14px 22px; color: var(--muted); font-size: 12px; }
+.project-deadline { display: block; color: #ad533b; font-size: 11px; font-weight: 700; padding: 4px; }
+.undated-tasks { margin-top: 22px; padding-bottom: 18px; }
+.undated-tasks > .button { margin: 0 0 7px 18px; max-width: calc(100% - 36px); white-space: normal; text-align: left; }
+.undated-tasks > p { margin: 0 22px; font-size: 13px; }
+@media(max-width:700px) {
+  .review-alert { flex-wrap: wrap; gap: 10px; padding: 15px; }
+  .review-alert .button { margin-left: 35px; }
+  .review-queue-row { align-items: flex-start; flex-direction: column; gap: 8px; padding: 16px; }
+  .deadline-calendar > .panel-header { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+}

@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     weight INTEGER NOT NULL DEFAULT 1,
     completed_at TEXT,
     source TEXT NOT NULL DEFAULT '',
-    depends_on INTEGER REFERENCES tasks(id)
+    depends_on INTEGER REFERENCES tasks(id),
+    parent_id INTEGER REFERENCES tasks(id)
 );
 CREATE TABLE IF NOT EXISTS evidence (
     id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES teams(id),
@@ -338,9 +339,11 @@ def project_suggestion(model, files, note=""):
 def team_content(db, tid):
     members = rows(db, """SELECT u.id,u.name,u.username,u.email,u.avatar,m.role FROM members m JOIN users u
                        ON u.id=m.user_id WHERE m.team_id=? ORDER BY m.role,u.id""", tid)
-    tasks = rows(db, """SELECT id,title,assignee,reviewer,status,description,scope,due,weight,
-                        completed_at,source,depends_on
-                        FROM tasks WHERE team_id=? ORDER BY id""", tid)
+    tasks = rows(db, """SELECT t.id,t.title,t.assignee,t.reviewer,t.status,t.description,t.scope,t.due,t.weight,
+                        t.completed_at,t.source,t.depends_on,t.parent_id,
+                        (SELECT e.created_at FROM task_events e WHERE e.task_id=t.id AND e.action='submit'
+                         ORDER BY e.id DESC LIMIT 1) AS submitted_at
+                        FROM tasks t WHERE t.team_id=? ORDER BY t.id""", tid)
     evidence = rows(db, """SELECT e.id,e.user_id,e.task_id,e.event_id,e.title,e.url,e.created_at,
                         a.id AS attachment_id,a.filename,LENGTH(a.body) AS size FROM evidence e
                         LEFT JOIN attachments a ON a.id=(SELECT MAX(id) FROM attachments WHERE evidence_id=e.id)
@@ -387,6 +390,48 @@ def validate_dependency(db, tid, task_id, dep):
         require(row, "Việc phụ thuộc phải cùng nhóm.")
         require(row["status"] != "cancelled", "Không thể phụ thuộc vào việc đã hủy.")
         dep = row["depends_on"]
+
+
+def validate_parent(db, tid, task_id, parent):
+    require(parent is None or type(parent) is int, "Công việc cha không hợp lệ.")
+    seen = {task_id} if task_id is not None else set()
+    while parent is not None:
+        require(parent not in seen, "Không thể tạo vòng lặp công việc cha–con.")
+        seen.add(parent)
+        row = one(db, "SELECT parent_id,status FROM tasks WHERE team_id=? AND id=?", tid, parent)
+        require(row, "Công việc cha phải cùng nhóm.")
+        require(row["status"] in EDITABLE_STATUSES,
+                "Hãy rút duyệt hoặc mở lại công việc cha trước khi thay đổi việc con.", 409)
+        parent = row["parent_id"]
+
+
+def validate_work_graph(db, tid):
+    graph = {}
+    for task in rows(db, "SELECT id,parent_id,depends_on FROM tasks WHERE team_id=?", tid):
+        graph.setdefault(task["id"], set())
+        if task["depends_on"] is not None:
+            graph[task["id"]].add(task["depends_on"])
+        if task["parent_id"] is not None:
+            graph.setdefault(task["parent_id"], set()).add(task["id"])
+    # Remove nodes without prerequisites. Any remainder contains a circular wait.
+    dependents = {task_id: set() for task_id in graph}
+    for task_id, prerequisites in graph.items():
+        for prerequisite in prerequisites:
+            dependents[prerequisite].add(task_id)
+    ready = [task_id for task_id, prerequisites in graph.items() if not prerequisites]
+    resolved = 0
+    while ready:
+        task_id = ready.pop()
+        resolved += 1
+        for dependent in dependents[task_id]:
+            graph[dependent].remove(task_id)
+            if not graph[dependent]:
+                ready.append(dependent)
+    require(resolved == len(graph), "Quan hệ cha–con và phụ thuộc tạo vòng chờ lẫn nhau.")
+
+
+def children_done(db, task_id):
+    return not one(db, "SELECT 1 FROM tasks WHERE parent_id=? AND status NOT IN ('confirmed','cancelled')", task_id)
 
 
 def snapshot(content):
@@ -762,9 +807,12 @@ class Handler(BaseHTTPRequestHandler):
             validate_reviewer(db, tid, assignee, reviewer)
             dep = data.get("depends_on")
             validate_dependency(db, tid, None, dep)
-            db.execute("""INSERT INTO tasks(team_id,title,description,scope,due,weight,source,assignee,reviewer,depends_on)
-                          VALUES(?,?,?,?,?,?,?,?,?,?)""",
-                       (tid, title, description, scope, due, weight, source, assignee, reviewer, dep))
+            parent = data.get("parent_id")
+            validate_parent(db, tid, None, parent)
+            db.execute("""INSERT INTO tasks(team_id,title,description,scope,due,weight,source,assignee,reviewer,depends_on,parent_id)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                       (tid, title, description, scope, due, weight, source, assignee, reviewer, dep, parent))
+            validate_work_graph(db, tid)
             if assignee is not None and assignee != uid:
                 notify(db, tid, assignee, f"Bạn được giao việc “{title}”.")
         elif path == "/api/tasks-batch":
@@ -828,6 +876,10 @@ class Handler(BaseHTTPRequestHandler):
                 require(type(weight) is int and 1 <= weight <= 10, "Trọng số từ 1 đến 10.")
                 dep = data.get("depends_on", task["depends_on"])
                 validate_dependency(db, tid, task_id, dep)
+                parent = data.get("parent_id", task["parent_id"])
+                validate_parent(db, tid, task_id, parent)
+                if parent != task["parent_id"]:
+                    validate_parent(db, tid, task_id, task["parent_id"])
                 assignee = data["assignee"] if "assignee" in data else task["assignee"]
                 if assignee is not None:
                     require(type(assignee) is int and one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", tid, assignee),
@@ -837,10 +889,11 @@ class Handler(BaseHTTPRequestHandler):
                     reviewer = team_lead_id(db, tid)
                 validate_reviewer(db, tid, assignee, reviewer)
                 db.execute("""UPDATE tasks SET title=?,description=?,scope=?,due=?,weight=?,source=?,
-                              depends_on=?,assignee=?,reviewer=? WHERE id=?""",
+                              depends_on=?,assignee=?,reviewer=?,parent_id=? WHERE id=?""",
                            (field(data, "Tên việc", 120), optional(data, "Mô tả", 800),
                             optional(data, "Phạm vi", 200), due, weight,
-                            web_link(data, "Link tài liệu"), dep, assignee, reviewer, task_id))
+                            web_link(data, "Link tài liệu"), dep, assignee, reviewer, parent, task_id))
+                validate_work_graph(db, tid)
                 if assignee is not None and assignee != task["assignee"]:
                     notify(db, tid, assignee, f"Bạn được giao việc “{field(data, 'Tên việc', 120)}”.")
             else:
@@ -860,6 +913,7 @@ class Handler(BaseHTTPRequestHandler):
                     require(is_assignee, "Chỉ người được giao mới gửi duyệt.", 403)
                     require(status in ("todo", "in_progress", "changes_requested"), "Việc hiện không ở trạng thái có thể gửi duyệt.", 409)
                     require(prerequisite_done(db, task), "Việc trước chưa được xác nhận.", 409)
+                    require(children_done(db, task_id), "Hãy xác nhận hoặc hủy các việc con trước khi gửi duyệt việc cha.", 409)
                     status = "in_review"
                 elif action == "withdraw":
                     require(is_assignee, "Chỉ người gửi mới được rút yêu cầu duyệt.", 403)
@@ -870,6 +924,8 @@ class Handler(BaseHTTPRequestHandler):
                     require(is_reviewer, "Chỉ người duyệt được chỉ định mới có quyền xác nhận hoặc trả lại việc này.", 403)
                     if task["assignee"] == uid and team_member_count(db, tid) > 1:
                         raise Problem(403, "Không thể tự duyệt việc của chính mình trong nhóm nhiều thành viên.")
+                    if action == "approve":
+                        require(children_done(db, task_id), "Còn việc con chưa hoàn thành.", 409)
                     status = "confirmed" if action == "approve" else "changes_requested"
                 elif action == "block":
                     require(is_assignee or is_lead, "Chỉ người phụ trách hoặc trưởng nhóm được báo bị chặn.", 403)
@@ -878,12 +934,14 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "reopen":
                     require(is_assignee or is_lead, "Chỉ người phụ trách hoặc trưởng nhóm được mở lại việc.", 403)
                     require(status == "confirmed", "Chỉ mở lại được việc đã xác nhận.", 409)
+                    validate_parent(db, tid, task_id, task["parent_id"])
                     status = "in_progress"
                 elif action == "cancel":
                     require(is_lead, "Chỉ trưởng nhóm được hủy việc.", 403)
                     require(status in EDITABLE_STATUSES, "Không thể hủy việc đang chờ duyệt hoặc đã xác nhận.", 409)
                     require(not one(db, "SELECT 1 FROM tasks WHERE depends_on=? AND status NOT IN ('confirmed','cancelled')", task_id),
                             "Có việc khác đang phụ thuộc vào việc này. Hãy bỏ phụ thuộc trước khi hủy.", 409)
+                    require(children_done(db, task_id), "Hãy hoàn tất hoặc hủy các việc con trước khi hủy việc cha.", 409)
                     status = "cancelled"
                 elif action == "feedback":
                     require(uid != task["assignee"] or task["assignee"] is None, "Hãy dùng mục bằng chứng cho việc của chính bạn.", 403)
@@ -986,24 +1044,71 @@ def initialize_database(path):
             ("tasks", "completed_at", "TEXT"),
             ("tasks", "source", "TEXT NOT NULL DEFAULT ''"),
             ("tasks", "depends_on", "INTEGER REFERENCES tasks(id)"),
+            ("tasks", "parent_id", "INTEGER REFERENCES tasks(id)"),
             ("reports", "invalidated", "INTEGER NOT NULL DEFAULT 0"),
             ("evidence", "event_id", "INTEGER REFERENCES task_events(id)"),
             ("evidence", "created_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
         ):
             if name not in {column[1] for column in db.execute(f"PRAGMA table_info({table})")}:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        db.execute("CREATE INDEX IF NOT EXISTS task_children ON tasks(parent_id)")
+        db.execute("CREATE INDEX IF NOT EXISTS task_submission_events ON task_events(task_id,action,id)")
         db.commit()
+
+
+def seed_demo(path):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if one(db, "SELECT 1 FROM users LIMIT 1") or one(db, "SELECT 1 FROM teams LIMIT 1"):
+            return
+
+        today = date.today()
+        users = {}
+        for username, name, role in (("demo_khanh", "Khánh", "lead"),
+                                     ("demo_duy", "Duy", "member"), ("demo_mai", "Mai", "member")):
+            salt = secrets.token_hex(16)
+            uid = db.execute("INSERT INTO users(name,username,salt,password,email) VALUES(?,?,?,?,?)",
+                             (name, username, salt, password_hash("TeamPulse@123", salt),
+                              username + "@example.invalid")).lastrowid
+            users[username] = (uid, role)
+
+        tid = db.execute("INSERT INTO teams(name,creator_id,invite,description,due) VALUES(?,?,?,?,?)",
+                         ("Nhóm minh họa TeamPulse", users["demo_khanh"][0], secrets.token_urlsafe(24),
+                          "Thử công việc cha–con, lịch deadline và quy trình duyệt.",
+                          (today + timedelta(days=14)).isoformat())).lastrowid
+        db.executemany("INSERT INTO members VALUES(?,?,?)",
+                       ((tid, uid, role) for uid, role in users.values()))
+
+        def add_task(title, owner, reviewer, days, status="todo", parent=None):
+            due = (today + timedelta(days=days)).isoformat() if days is not None else ""
+            return db.execute("""INSERT INTO tasks(team_id,title,assignee,reviewer,due,status,parent_id)
+                                 VALUES(?,?,?,?,?,?,?)""",
+                              (tid, title, users[owner][0], users[reviewer][0], due, status, parent)).lastrowid
+
+        parent = add_task("Hoàn thiện báo cáo", "demo_khanh", "demo_duy", 7, "in_progress")
+        waiting = add_task("Tổng hợp kết quả khảo sát", "demo_mai", "demo_khanh", 2, "in_review", parent)
+        add_task("Viết phần kết luận", "demo_duy", "demo_khanh", 5, parent=parent)
+        add_task("Rà soát tài liệu tham khảo", "demo_duy", "demo_mai", -1, "in_progress")
+        add_task("Chuẩn bị vòng thử tiếp theo", "demo_khanh", "demo_duy", None)
+        db.execute("INSERT INTO task_events(task_id,user_id,action,note,created_at) VALUES(?,?,'submit',?,?)",
+                   (waiting, users["demo_mai"][0], "Dữ liệu minh họa thời gian chờ duyệt.",
+                    (datetime.now(timezone.utc) - timedelta(hours=50)).isoformat()))
 
 
 def main():
     load_env(ROOT / ".env")
     parser = argparse.ArgumentParser(description="TeamPulse Merged Demo")
     parser.add_argument("--port", type=int, default=8767)
-    parser.add_argument("--db", type=Path, default=ROOT / "data" / "teampulse_merged.sqlite3")
+    parser.add_argument("--db", type=Path)
+    parser.add_argument("--sample", action="store_true", help="Chạy với nhóm và tài khoản minh họa.")
     args = parser.parse_args()
-    initialize_database(args.db)
+    db_name = "teampulse_demo.sqlite3" if args.sample else "teampulse_merged.sqlite3"
+    database = args.db or ROOT / "data" / db_name
+    initialize_database(database)
+    if args.sample:
+        seed_demo(database)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.database = args.db
+        server.database = database
         print(f"TeamPulse merged: http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

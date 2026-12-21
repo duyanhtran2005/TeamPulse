@@ -13,11 +13,10 @@
 - **Không gian làm việc nhóm thực tế (Python + SQLite):** đăng ký/đăng nhập bằng tên tài khoản hoặc email, mời thành viên bằng link, đồng bộ trạng thái giữa nhiều cửa sổ trình duyệt, quản lý hồ sơ và ảnh đại diện.
 - **Quản lý công việc 7 trạng thái & Kanban 4 cột:** hỗ trợ `Chưa bắt đầu`, `Đang thực hiện`, `Chờ duyệt`, `Cần chỉnh sửa`, `Bị chặn`, `Đã xác nhận`, `Đã hủy`; có tìm kiếm nhanh (phím `/`), lọc theo thành viên/trạng thái và chuyển đổi giữa dạng danh sách và bảng Kanban.
 - **Người duyệt riêng (`reviewer`) & phụ thuộc công việc:** mỗi việc có thể chỉ định người duyệt riêng (nhóm nhiều người không tự duyệt việc của mình); việc sau chỉ mở nút gửi duyệt khi việc trước đã được xác nhận.
+- **Công việc cha–con:** mỗi việc con có người phụ trách, hạn và người duyệt riêng. Việc cha chỉ được gửi duyệt khi các việc con đã được xác nhận hoặc hủy.
+- **Lịch deadline và hàng chờ duyệt:** xem hạn theo tháng, lọc theo người hoặc trạng thái và mở chi tiết từ lịch. Trang tổng quan cảnh báo khi việc chờ duyệt từ 48 giờ.
 - **Bằng chứng có phiên bản & phản hồi hai chiều:** đính kèm link hoặc tệp (tối đa 5 MB) lưu trên máy chủ; khi thay tệp mới, bản cũ vẫn được giữ để báo cáo đã chốt không bị sai lệch.
-- **Trợ lý AI gợi ý chia việc (đa model + backup):**
-  - Nhập file lẻ (`.txt`, `.md`, `.csv`), import cả thư mục dự án (tự lọc file rác và thông tin nhạy cảm), hoặc nhập ghi chú ngữ cảnh trực tiếp.
-  - Chuỗi xử lý ưu tiên **Blue LLM** (`gemini-decision-1` lọc phạm vi & chặn prompt injection → `gemini-4-hydrogen` cho file lẻ / `gemini-4-neon` cho phân tích sâu cả thư mục) và lớp dự phòng cuối gồm **3 model OpenRouter** (`deepseek/deepseek-v4.1-flash-1017` → `z-ai/glm-5.3-flash` → `openai/gpt-6-luna`).
-  - Mọi công việc AI đề xuất đều đi kèm trích dẫn nguyên văn từ tài liệu nguồn để trưởng nhóm duyệt trước khi tạo.
+- **AI gợi ý chia việc:** trưởng nhóm có thể nhập ghi chú, chọn tài liệu hoặc thư mục dự án. Mỗi gợi ý có trích dẫn để đối chiếu trước khi lưu. Xem [cấu hình Blue LLM và OpenRouter](app/README.md#3-bật-ai-gợi-ý-chia-việc).
 - **Bảng đóng góp & Xuất PDF:** hiển thị 2 biểu đồ thống kê (phân bố trạng thái và việc đã chốt theo thành viên), chốt phiên bản báo cáo, từng thành viên xác nhận hoặc gửi ý kiến không đồng thuận ẩn danh; nút **In / Lưu PDF** mở khi 100% thành viên đồng thuận cùng phiên bản.
 - **Bàn giao khi rời nhóm & Quản trị nhóm:** lưu checkpoint công việc/bằng chứng khi thành viên rời hoặc được mời ra, chuyển quyền trưởng nhóm và xóa nhóm.
 
@@ -47,18 +46,14 @@ Yêu cầu **Python 3.10+** (không cần cài thêm thư viện ngoài để ch
 
 ```powershell
 cd app
-Copy-Item .env.example .env   # (tuỳ chọn) điền BLUE_LLM_KEY hoặc OPENROUTER_API_KEY nếu dùng AI
-.\chay-demo.bat
+.\chay-demo.bat --sample
 ```
 
-Mở trình duyệt tại **http://127.0.0.1:8767/**.
+Mở [TeamPulse](http://127.0.0.1:8767/). Đăng nhập `demo_khanh` ở cửa sổ thường và `demo_duy` ở cửa sổ ẩn danh. Tài khoản thứ ba là `demo_mai`. Mật khẩu mẫu dùng chung là `TeamPulse@123`.
 
-- Muốn thử 2 vai trò cùng lúc (Trưởng nhóm & Thành viên), mở thêm một **cửa sổ ẩn danh**, tạo tài khoản thứ hai và dán link mời từ mục **Thành viên**.
-- Muốn đổi cổng hoặc dùng file SQLite sạch khác:
+Thử mở **Theo dõi duyệt** để xem việc đã chờ 50 giờ lúc khởi tạo. Tiếp đó mở **Hoàn thiện báo cáo** và xem hai việc con. [Hướng dẫn demo từng bước](app/README.md) có cả luồng xác nhận và xuất PDF.
 
-```powershell
-.\chay-demo.bat --port 8768 --db data\ban-thu-moi.sqlite3
-```
+Để dùng dữ liệu của bạn, chạy `.\chay-demo.bat` không kèm `--sample`. Hai chế độ dùng hai tệp SQLite riêng theo mặc định. Chỉ chức năng gợi ý bằng AI mới cần khóa AI.
 
 ---
 

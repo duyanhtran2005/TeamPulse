@@ -69,3 +69,5 @@ Migration 003 thêm `tasks.parent_id` và `tasks.depends_on` trong cùng nhóm. 
 ## Trạng thái kiểm chứng
 
 Đã chạy cả ba migration hai lượt liên tiếp trên PGlite, nạp dữ liệu mẫu và chạy `tests/workflows.sql`. Lần kiểm tra PostgreSQL 18 qua Docker trước đây chỉ bao gồm migration 001 và 002. Bản web trong `app/` vẫn dùng SQLite.
+
+Bộ gửi cho thành viên khác nằm trong ZIP `TeamPulse_Database_Local.zip` ở thư mục BG. Máy nhận cần Docker Desktop/WSL 2 hoạt động và Internet trong lần tải image đầu. `START_HERE.txt` hướng dẫn kết nối, đổi cổng và mở lại database. Mật khẩu riêng của máy nhận được tạo khi chạy lần đầu. Schema và dữ liệu mẫu được đóng gói từ các tệp SQL.

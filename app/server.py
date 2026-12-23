@@ -10,11 +10,15 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
+from coordinator import Coordination
+from document_input import (DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, MAX_DOCUMENT_UPLOAD,
+                            DocumentError, document_text)
 
 from integrations import (AI_TYPES, EMAIL, MAX_AI_CHARS, MAX_AI_FILES, Mail,
                           ServiceError, Suggestion, ai_configured, blue_configured,
@@ -34,6 +38,10 @@ STATIC = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
     "/styles.css": ("styles.css", "text/css"),
+    "/assets/teampulse-mark-v2.svg": ("assets/teampulse-mark-v2.svg", "image/svg+xml"),
+    "/assets/teampulse-mark-cutout-v3.png": ("assets/teampulse-mark-cutout-v3.png", "image/png"),
+    "/assets/teampulse-logo-v2.svg": ("assets/teampulse-logo-v2.svg", "image/svg+xml"),
+    "/assets/teampulse-logo-v2-light.svg": ("assets/teampulse-logo-v2-light.svg", "image/svg+xml"),
 }
 
 SCHEMA = """
@@ -50,7 +58,7 @@ CREATE TABLE IF NOT EXISTS teams (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL, creator_id INTEGER REFERENCES users(id),
     invite TEXT UNIQUE NOT NULL,
     description TEXT NOT NULL DEFAULT '',
-    due TEXT NOT NULL DEFAULT ''
+    due TEXT NOT NULL DEFAULT '', upload_revision INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS members (
     team_id INTEGER REFERENCES teams(id), user_id INTEGER REFERENCES users(id),
@@ -71,7 +79,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     completed_at TEXT,
     source TEXT NOT NULL DEFAULT '',
     depends_on INTEGER REFERENCES tasks(id),
-    parent_id INTEGER REFERENCES tasks(id)
+    parent_id INTEGER REFERENCES tasks(id),
+    source_document_id INTEGER REFERENCES source_documents(id),
+    step_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS evidence (
     id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES teams(id),
@@ -101,6 +111,24 @@ CREATE TABLE IF NOT EXISTS attachments (
     filename TEXT NOT NULL, body BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS evidence_attachments ON attachments(evidence_id,id);
+CREATE TABLE IF NOT EXISTS saved_drafts (
+    user_id INTEGER NOT NULL REFERENCES users(id), scope_id INTEGER NOT NULL,
+    draft_key TEXT NOT NULL, payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(user_id,scope_id,draft_key)
+);
+CREATE TABLE IF NOT EXISTS ai_history (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+    scope_id INTEGER NOT NULL, kind TEXT NOT NULL, result TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS source_documents (
+    id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES teams(id),
+    user_id INTEGER NOT NULL REFERENCES users(id), path TEXT NOT NULL,
+    body BLOB NOT NULL, text TEXT NOT NULL, content_hash TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS email_codes (
     user_id INTEGER PRIMARY KEY REFERENCES users(id), email TEXT NOT NULL,
     code_hash TEXT NOT NULL, issued INTEGER NOT NULL
@@ -263,22 +291,25 @@ def suggestion(data):
         return Suggestion(model, [{"filename": "Ghi chú người dùng", "text": note}], note=note)
     require(isinstance(files, list) and 1 <= len(files) <= MAX_AI_FILES,
             f"Chọn từ 1 đến {MAX_AI_FILES} file hoặc nhập ghi chú đề bài.")
-    docs, size = [], 0
+    docs, size, uploaded = [], 0, 0
     for item in files:
-        name, body = upload(item, 64 * 1024)
-        require(Path(name).suffix.lower() in AI_TYPES, "AI chỉ đọc file TXT, Markdown và CSV.")
+        name, body = upload(item, MAX_DOCUMENT_BYTES)
+        extension = Path(name).suffix.lower()
+        require(extension in AI_TYPES, "Chọn TXT, Markdown, CSV, PDF hoặc Word (.docx). Tệp .doc cần lưu thành .docx.")
+        require(extension in DOCUMENT_TYPES or len(body) <= 64 * 1024, "File văn bản tối đa 64 KiB.", 413)
+        uploaded += len(body)
+        require(uploaded <= MAX_DOCUMENT_UPLOAD, "Tổng dung lượng file tối đa 8 MiB.", 413)
         try:
-            content = body.decode("utf-8-sig").strip()
-        except UnicodeError:
-            raise Problem(400, "Tài liệu cần dùng mã hóa UTF-8.") from None
-        require(content and "\x00" not in content, "Tài liệu rỗng hoặc không phải văn bản.")
+            content = document_text(name, body, MAX_AI_CHARS)
+        except DocumentError as error:
+            raise Problem(error.status, str(error)) from None
         size += len(content)
         require(size <= MAX_AI_CHARS, f"Tổng nội dung tối đa {MAX_AI_CHARS:,} ký tự.", 413)
         docs.append({"filename": name, "text": content})
     return Suggestion(model, docs, note=note)
 
 
-def project_suggestion(model, files, note=""):
+def project_suggestion(model, files, note="", store_all=False):
     require(isinstance(files, list) and 1 <= len(files) <= PROJECT_MAX_CANDIDATES,
             f"Mỗi lượt nhận tối đa {PROJECT_MAX_CANDIDATES} file đã lọc.")
     skipped = {"ignored": 0, "sensitive_name": 0, "secret_content": 0,
@@ -305,8 +336,8 @@ def project_suggestion(model, files, note=""):
             continue
         try:
             _, body = upload({"name": path.name, "body": item.get("body")}, PROJECT_MAX_FILE)
-            content = body.decode("utf-8-sig").strip()
-        except (Problem, UnicodeError):
+            content = document_text(path.name, body, PROJECT_CONTEXT_BYTES)
+        except (Problem, DocumentError):
             skipped["unreadable"] += 1
             continue
         uploaded += len(body)
@@ -317,6 +348,11 @@ def project_suggestion(model, files, note=""):
             skipped["secret_content"] += 1
         else:
             candidates.append((path, content))
+    if store_all:
+        require(candidates, "Folder không có tài liệu đọc được sau khi lọc.", 422)
+        return Suggestion(model, [{"filename": str(path), "text": content}
+                                 for path, content in sorted(candidates, key=lambda entry: priority(entry[0]))],
+                          {"received": len(files), "skipped": skipped, "truncated": 0}, note=note)
     for path, content in sorted(candidates, key=lambda entry: priority(entry[0])):
         remaining = PROJECT_CONTEXT_BYTES - used
         if len(documents) >= PROJECT_MAX_DOCS or remaining < 256:
@@ -340,10 +376,10 @@ def team_content(db, tid):
     members = rows(db, """SELECT u.id,u.name,u.username,u.email,u.avatar,m.role FROM members m JOIN users u
                        ON u.id=m.user_id WHERE m.team_id=? ORDER BY m.role,u.id""", tid)
     tasks = rows(db, """SELECT t.id,t.title,t.assignee,t.reviewer,t.status,t.description,t.scope,t.due,t.weight,
-                        t.completed_at,t.source,t.depends_on,t.parent_id,
+                        t.completed_at,t.source,t.depends_on,t.parent_id,t.source_document_id,t.step_order,
                         (SELECT e.created_at FROM task_events e WHERE e.task_id=t.id AND e.action='submit'
                          ORDER BY e.id DESC LIMIT 1) AS submitted_at
-                        FROM tasks t WHERE t.team_id=? ORDER BY t.id""", tid)
+                        FROM tasks t WHERE t.team_id=? ORDER BY t.step_order,t.id""", tid)
     evidence = rows(db, """SELECT e.id,e.user_id,e.task_id,e.event_id,e.title,e.url,e.created_at,
                         a.id AS attachment_id,a.filename,LENGTH(a.body) AS size FROM evidence e
                         LEFT JOIN attachments a ON a.id=(SELECT MAX(id) FROM attachments WHERE evidence_id=e.id)
@@ -352,6 +388,71 @@ def team_content(db, tid):
     for record in handovers:
         record["checkpoint"] = json.loads(record["checkpoint"])
     return {"members": members, "tasks": tasks, "evidence": evidence, "handovers": handovers}
+
+
+def source_list(db, tid, uid):
+    return rows(db, """SELECT id,path,LENGTH(body) AS size,active,created_at FROM source_documents
+                       WHERE archived=0 AND (team_id=? OR (team_id IS NULL AND user_id=? AND ?=0))
+                       ORDER BY active DESC,id DESC""", tid, uid, tid)
+
+
+def source_scope(db, uid, raw_scope):
+    require(str(raw_scope).isdigit(), "Nhóm không hợp lệ.")
+    tid = int(raw_scope)
+    require(not tid or one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", tid, uid),
+            "Bạn chưa tham gia nhóm này.", 403)
+    return tid
+
+
+def validate_source(db, tid, doc_id):
+    require(doc_id is None or type(doc_id) is int and one(db,
+            "SELECT 1 FROM source_documents WHERE id=? AND team_id=?", doc_id, tid),
+            "Tài liệu nguồn phải thuộc đồ án này.", 403)
+    return doc_id
+
+
+def store_sources(db, tid, uid, request, files):
+    request.check_input()
+    original = {item.get("path") or item.get("name"): item for item in files}
+    sources = {}
+    for document in request.documents:
+        path = document["filename"]
+        item = original.get(path)
+        body = base64.b64decode(item["body"], validate=True) if item else document["text"].encode("utf-8")
+        digest = hashlib.sha256(body).hexdigest()
+        old = one(db, """SELECT id FROM source_documents WHERE (team_id=? OR
+                        (team_id IS NULL AND user_id=? AND ?=0)) AND path=? AND content_hash=?""",
+                  tid, uid, tid, path, digest)
+        db.execute("""UPDATE source_documents SET active=0 WHERE (team_id=? OR
+                      (team_id IS NULL AND user_id=? AND ?=0)) AND path=?""", (tid, uid, tid, path))
+        if old:
+            doc_id = old["id"]
+            db.execute("UPDATE source_documents SET active=1,archived=0 WHERE id=?", (doc_id,))
+        else:
+            doc_id = db.execute("""INSERT INTO source_documents(team_id,user_id,path,body,text,content_hash)
+                                   VALUES(?,?,?,?,?,?)""",
+                                (tid or None, uid, path, body, document["text"], digest)).lastrowid
+        sources[path] = doc_id
+    return sources
+
+
+def stored_suggestion(db, tid, uid, data):
+    ids = data.get("document_ids")
+    require(isinstance(ids, list) and 1 <= len(ids) <= 24 and all(type(value) is int for value in ids),
+            "Chọn từ 1 đến 24 tài liệu đã lưu.")
+    documents, mapping, size = [], {}, 0
+    for doc_id in dict.fromkeys(ids):
+        doc = one(db, """SELECT id,path,text FROM source_documents WHERE id=? AND archived=0 AND
+                        (team_id=? OR (team_id IS NULL AND user_id=? AND ?=0))""", doc_id, tid, uid, tid)
+        require(doc, "Không tìm thấy tài liệu trong đồ án này.", 404)
+        size += len(doc["text"].encode("utf-8"))
+        require(size <= PROJECT_CONTEXT_BYTES, "Tổng tài liệu vượt ngân sách đọc 96 KiB. Hãy chọn ít tài liệu hơn.", 413)
+        name = f"{doc['path']} [#{doc['id']}]"
+        documents.append({"filename": name, "text": doc["text"]})
+        mapping[name] = doc_id
+    request = Suggestion(optional(data, "model", 180) or default_model(), documents,
+                         note=optional(data, "note", 4000))
+    return replace(request, source_documents=mapping)
 
 
 def save_handover(db, tid, uid, reason):
@@ -472,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_bytes(self, status, data, mime, cookie=None, filename=None):
         self.send_response(status)
-        self.send_header("Content-Type", mime if filename else mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if filename or mime.startswith("image/") else mime + "; charset=utf-8")
         if filename:
             self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(filename, safe=""))
         self.send_header("Content-Length", str(len(data)))
@@ -516,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
                         "Yêu cầu phải dùng JSON.", 415)
                 length = int(self.headers.get("Content-Length", "0"))
                 limit = (7_100_000 if target.path in ("/api/evidence", "/api/evidence-edit", "/api/review")
-                         else 4_400_000 if target.path == "/api/suggest"
+                         else 11_300_000 if target.path in ("/api/suggest", "/api/draft", "/api/documents")
                          else 350_000 if target.path == "/api/profile" else 65_536)
                 require(0 < length <= limit, "Dữ liệu gửi lên vượt giới hạn.", 413)
                 data = json.loads(self.rfile.read(length))
@@ -533,12 +634,40 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(result, sqlite3.Row):
                 self.send_bytes(200, result["body"], "application/octet-stream", filename=result["filename"])
                 return
+            history_kind = None
             if isinstance(result, Mail):
                 result = result.send()
             elif isinstance(result, Suggestion):
+                sources = result.source_documents or {}
                 result = result.generate()
+                for task in result.get("tasks", []):
+                    task["source_document_id"] = sources.get(task.get("source"))
+                result["document_ids"] = list(sources.values())
+                history_kind = "suggestion"
+            elif isinstance(result, Coordination):
+                team_id = result.key[1]
+                result = result.generate()
+                with closing(sqlite3.connect(self.server.database, timeout=5)) as db:
+                    require(one(db, """SELECT 1 FROM members m JOIN sessions s ON s.user_id=m.user_id
+                                      WHERE m.team_id=? AND s.token=? AND s.expires>?""",
+                                team_id, token_key(session), int(time.time())),
+                            "Phiên đăng nhập hoặc quyền truy cập nhóm đã thay đổi.", 403)
+                history_kind = "coordination"
             elif result is models:
                 result = models()
+            if history_kind:
+                scope = data.get("team") or 0
+                with closing(sqlite3.connect(self.server.database, timeout=5)) as db, db:
+                    require(one(db, "SELECT 1 FROM sessions WHERE token=? AND user_id=? AND expires>?",
+                                token_key(session), user["id"], int(time.time())), "Phiên đăng nhập đã hết hạn.", 401)
+                    require(not scope or one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", scope, user["id"]),
+                            "Bạn chưa tham gia nhóm này.", 403)
+                    db.execute("INSERT INTO ai_history(user_id,scope_id,kind,result) VALUES(?,?,?,?)",
+                               (user["id"], scope, history_kind, json.dumps(result, ensure_ascii=False)))
+                    db.execute("""DELETE FROM ai_history WHERE user_id=? AND scope_id=? AND kind=?
+                                  AND id NOT IN (SELECT id FROM ai_history WHERE user_id=? AND scope_id=?
+                                  AND kind=? ORDER BY id DESC LIMIT 20)""",
+                               (user["id"], scope, history_kind, user["id"], scope, history_kind))
             self.send_json(200, result, cookie)
         except ServiceError as err:
             self.send_json(err.status, {"error": str(err)})
@@ -548,9 +677,73 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "Dữ liệu gửi lên không hợp lệ."})
         except sqlite3.OperationalError:
             self.send_json(503, {"error": "Không đọc được dữ liệu. Hãy thử lại."})
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
 
     def route(self, db, user, session, target, data, write):
         path = target.path
+        if write and path == "/api/document-remove":
+            require(user, "Bạn cần đăng nhập.", 401)
+            tid = source_scope(db, user["id"], data.get("team", 0))
+            require(not tid or one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=? AND role='lead'", tid, user["id"]),
+                    "Chỉ trưởng nhóm được gỡ tài liệu khỏi kho.", 403)
+            doc_id = data.get("document")
+            require(type(doc_id) is int, "Tài liệu không hợp lệ.")
+            doc = one(db, """SELECT id FROM source_documents WHERE id=? AND archived=0 AND
+                            (team_id=? OR (team_id IS NULL AND user_id=? AND ?=0))""", doc_id, tid, user["id"], tid)
+            require(doc, "Không tìm thấy tài liệu trong đồ án này.", 404)
+            db.execute("UPDATE source_documents SET active=0,archived=1 WHERE id=?", (doc_id,))
+            return {"ok": True}, None
+        if path == "/api/documents":
+            require(user, "Bạn cần đăng nhập.", 401)
+            params = data if write else {key: values[0] for key, values in parse_qs(target.query).items()}
+            tid = source_scope(db, user["id"], params.get("team", 0))
+            if write:
+                request = project_suggestion(default_model(), data.get("files"), store_all=True) if data.get("project") is True else suggestion(data)
+                mapping = store_sources(db, tid, user["id"], request, data.get("files") or [])
+                return {"documents": source_list(db, tid, user["id"]), "document_ids": list(mapping.values())}, None
+            return {"documents": source_list(db, tid, user["id"])}, None
+        if not write and path.startswith("/api/source-file/"):
+            require(user, "Bạn cần đăng nhập.", 401)
+            doc = one(db, """SELECT d.body,d.path AS filename FROM source_documents d
+                             WHERE d.id=? AND ((d.team_id IS NULL AND d.user_id=?) OR EXISTS
+                             (SELECT 1 FROM members m WHERE m.team_id=d.team_id AND m.user_id=?))""",
+                      path.rsplit("/", 1)[-1], user["id"], user["id"])
+            require(doc, "Không tìm thấy tài liệu trong các nhóm của bạn.", 404)
+            return doc, None
+        if path in ("/api/draft", "/api/ai-history"):
+            require(user, "Bạn cần đăng nhập.", 401)
+            params = data if write else {key: values[0] for key, values in parse_qs(target.query).items()}
+            raw_scope = params.get("team", 0)
+            require(str(raw_scope).isdigit(), "Nhóm không hợp lệ.")
+            scope = int(raw_scope)
+            require(not scope or one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", scope, user["id"]),
+                    "Bạn chưa tham gia nhóm này.", 403)
+            if path == "/api/ai-history":
+                require(not write, "Chỉ đọc lịch sử AI.")
+                kind = params.get("kind")
+                require(kind in ("suggestion", "coordination"), "Loại lịch sử không hợp lệ.")
+                history = rows(db, """SELECT id,result,created_at FROM ai_history WHERE user_id=?
+                                      AND scope_id=? AND kind=? ORDER BY id DESC LIMIT 20""", user["id"], scope, kind)
+                for item in history:
+                    item["result"] = json.loads(item["result"])
+                return {"items": history}, None
+            key = params.get("key")
+            require(isinstance(key, str) and re.fullmatch(r"[a-z0-9:_-]{1,120}", key), "Bản nháp không hợp lệ.")
+            if not write:
+                draft = one(db, "SELECT payload,updated_at FROM saved_drafts WHERE user_id=? AND scope_id=? AND draft_key=?",
+                            user["id"], scope, key)
+                return {"draft": json.loads(draft["payload"]) if draft else None}, None
+            if data.get("delete") is True:
+                db.execute("DELETE FROM saved_drafts WHERE user_id=? AND scope_id=? AND draft_key=?", (user["id"], scope, key))
+            else:
+                payload = data.get("draft")
+                require(isinstance(payload, dict), "Nội dung bản nháp không hợp lệ.")
+                db.execute("""INSERT INTO saved_drafts(user_id,scope_id,draft_key,payload) VALUES(?,?,?,?)
+                              ON CONFLICT(user_id,scope_id,draft_key) DO UPDATE SET
+                              payload=excluded.payload,updated_at=CURRENT_TIMESTAMP""",
+                           (user["id"], scope, key, json.dumps(payload, ensure_ascii=False)))
+            return {"ok": True}, None
         if not write and path == "/api/state":
             params = parse_qs(target.query)
             invitation = params.get("invite", [""])[0]
@@ -634,9 +827,27 @@ class Handler(BaseHTTPRequestHandler):
                                     WHERE id=? AND user_id=?""", (nid, uid))
             require(updated.rowcount, "Không tìm thấy thông báo.", 404)
             return {"ok": True}, None
+        if path == "/api/coordinate":
+            tid = data.get("team")
+            require(type(tid) is int, "Nhóm không hợp lệ.")
+            require(one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", tid, uid),
+                    "Bạn chưa tham gia nhóm này.", 403)
+            docs = rows(db, "SELECT id,path,text FROM source_documents WHERE team_id=? AND active=1 ORDER BY id DESC LIMIT 3", tid)
+            request = Coordination(self.server.database, tid, team_content(db, tid)["tasks"], docs)
+            if request.context["priorities"]:
+                require(blue_configured(), "Hãy điền BLUE_LLM_KEY trong app/.env rồi khởi động lại demo.", 503)
+            cooldown(db, uid, "coordinate", tid, 10)
+            return request, None
         if path == "/api/suggest":
             require(ai_configured(), "Máy chủ chưa cấu hình BLUE_LLM_KEY hoặc OPENROUTER_API_KEY.", 503)
-            request = suggestion(data)
+            scope = data.get("team")
+            require(scope is None or type(scope) is int and one(db, "SELECT 1 FROM members WHERE team_id=? AND user_id=?", scope, uid),
+                    "Bạn chưa tham gia nhóm này.", 403)
+            if data.get("document_ids"):
+                request = stored_suggestion(db, scope or 0, uid, data)
+            else:
+                request = suggestion(data)
+                request = replace(request, source_documents=store_sources(db, scope or 0, uid, request, data.get("files") or []))
             cooldown(db, uid, "suggest", 0, 10)
             return request, None
         if path == "/api/email-code":
@@ -666,18 +877,33 @@ class Handler(BaseHTTPRequestHandler):
             description = optional(data, "Mô tả nhóm", 400)
             due = iso_date(data, "Hạn dự án")
             tasks = data.get("tasks", [])
+            source_ids = data.get("document_ids") or []
+            require(isinstance(source_ids, list) and all(type(value) is int for value in source_ids), "Tài liệu không hợp lệ.")
+            for doc_id in source_ids:
+                require(one(db, "SELECT 1 FROM source_documents WHERE id=? AND team_id IS NULL AND user_id=?", doc_id, uid),
+                        "Tài liệu chưa gắn nhóm không thuộc tài khoản của bạn.", 403)
             require(isinstance(tasks, list) and len(tasks) <= 25, "Chỉ nhập tối đa 25 việc.")
+            sequential = data.get("sequential", False)
+            require(type(sequential) is bool, "Thứ tự công việc không hợp lệ.")
             entries = []
             for task in tasks:
                 if isinstance(task, str):
                     task = {"title": task}
                 require(isinstance(task, dict), "Việc không hợp lệ.")
-                entries.append((field(task, "title", 120), optional(task, "description", 800)))
+                doc_id = task.get("source_document_id")
+                require(doc_id is None or type(doc_id) is int and doc_id in source_ids,
+                        "Tài liệu của việc chưa thuộc bộ tài liệu tạo nhóm.", 403)
+                entries.append((field(task, "title", 120), optional(task, "description", 800), doc_id))
             team = db.execute("INSERT INTO teams(name,creator_id,invite,description,due) VALUES(?,?,?,?,?)",
                               (name, uid, secrets.token_urlsafe(24), description, due)).lastrowid
             db.execute("INSERT INTO members VALUES(?,?,'lead')", (team, uid))
-            db.executemany("INSERT INTO tasks(team_id,title,description,reviewer) VALUES(?,?,?,?)",
-                           [(team, title, desc, uid) for title, desc in entries])
+            previous = None
+            for index, (title, desc, doc_id) in enumerate(entries, 1):
+                previous = db.execute("""INSERT INTO tasks(team_id,title,description,reviewer,depends_on,step_order,source_document_id)
+                                         VALUES(?,?,?,?,?,?,?)""",
+                                      (team, title, desc, uid, previous if sequential else None, index, doc_id)).lastrowid
+            for doc_id in source_ids:
+                db.execute("UPDATE source_documents SET team_id=? WHERE id=?", (team, doc_id))
             return {"team": team}, None
         if path == "/api/join":
             code = field(data, "invite", 100)
@@ -698,13 +924,87 @@ class Handler(BaseHTTPRequestHandler):
         require(path in ("/api/tasks", "/api/tasks-batch", "/api/assign", "/api/review", "/api/task-details",
                          "/api/evidence", "/api/evidence-edit", "/api/report", "/api/report-vote",
                          "/api/remind", "/api/remind-email", "/api/membership", "/api/team-settings",
-                         "/api/team-delete"),
+                         "/api/team-delete", "/api/workflow-order", "/api/tasks-delete"),
                 "Không tìm thấy đường dẫn.", 404)
         tid = data.get("team")
         require(type(tid) is int, "Nhóm không hợp lệ.")
         member = one(db, "SELECT role FROM members WHERE team_id=? AND user_id=?", tid, uid)
         require(member, "Bạn chưa tham gia nhóm này.", 403)
         is_lead = member["role"] == "lead"
+        if path == "/api/tasks-delete":
+            require(is_lead, "Chỉ trưởng nhóm được xóa công việc.", 403)
+            ids = data.get("task_ids")
+            require(isinstance(ids, list) and 1 <= len(ids) <= 1000
+                    and all(type(value) is int and value > 0 for value in ids)
+                    and len(ids) == len(set(ids)), "Chọn từ 1 đến 1000 công việc khác nhau để xóa.")
+            current = rows(db, "SELECT id,title,depends_on,parent_id FROM tasks WHERE team_id=?", tid)
+            by_id = {task["id"]: task for task in current}
+            removed = set(ids)
+            require(removed <= by_id.keys(), "Danh sách công việc đã thay đổi hoặc không thuộc nhóm này. Hãy tải lại.", 409)
+            delete_all = data.get("all", False)
+            require(type(delete_all) is bool, "Lựa chọn xóa tất cả không hợp lệ.")
+            require(not delete_all or removed == by_id.keys(),
+                    "Danh sách đã thay đổi. Hãy xem lại trước khi xóa tất cả.", 409)
+            def surviving_link(link, field_name):
+                seen = set()
+                while link in removed:
+                    require(link not in seen, "Quan hệ công việc không hợp lệ.", 409)
+                    seen.add(link)
+                    link = by_id[link][field_name]
+                return link
+            adjusted = 0
+            for task in current:
+                if task["id"] in removed:
+                    continue
+                dep = surviving_link(task["depends_on"], "depends_on")
+                parent = surviving_link(task["parent_id"], "parent_id")
+                if (dep, parent) != (task["depends_on"], task["parent_id"]):
+                    db.execute("UPDATE tasks SET depends_on=?,parent_id=? WHERE id=?", (dep, parent, task["id"]))
+                    adjusted += 1
+            marks = ",".join("?" for _ in ids)
+            evidence_ids = [item["id"] for item in rows(db, f"""SELECT id FROM evidence WHERE team_id=? AND
+                            (task_id IN ({marks}) OR event_id IN (SELECT id FROM task_events WHERE task_id IN ({marks})))""",
+                            tid, *ids, *ids)]
+            attachment_count = 0
+            if evidence_ids:
+                ev_marks = ",".join("?" for _ in evidence_ids)
+                attachment_count = db.execute(f"DELETE FROM attachments WHERE evidence_id IN ({ev_marks})", evidence_ids).rowcount
+                db.execute(f"DELETE FROM evidence WHERE id IN ({ev_marks})", evidence_ids)
+            db.execute(f"DELETE FROM task_events WHERE task_id IN ({marks})", ids)
+            db.execute(f"UPDATE tasks SET depends_on=NULL,parent_id=NULL WHERE id IN ({marks})", ids)
+            db.execute(f"DELETE FROM tasks WHERE team_id=? AND id IN ({marks})", [tid, *ids])
+            for task_id in ids:
+                db.execute("DELETE FROM notifications WHERE team_id=? AND instr(message,?)>0", (tid, f"“{by_id[task_id]['title']}”"))
+            for draft in rows(db, "SELECT user_id,draft_key FROM saved_drafts WHERE scope_id=?", tid):
+                parts = draft["draft_key"].split(":")
+                if "workflow-form" in parts or any(str(task_id) in parts for task_id in ids):
+                    db.execute("DELETE FROM saved_drafts WHERE user_id=? AND scope_id=? AND draft_key=?", (draft["user_id"], tid, draft["draft_key"]))
+            validate_work_graph(db, tid)
+            invalidate_report_if_changed(db, tid)
+            return {"ok": True, "deleted": len(ids), "task_ids": ids, "evidence_deleted": len(evidence_ids),
+                    "attachments_deleted": attachment_count, "links_updated": adjusted}, None
+        if path == "/api/workflow-order":
+            require(is_lead, "Chỉ trưởng nhóm được sắp xếp quy trình.", 403)
+            ids = data.get("task_ids")
+            current = rows(db, "SELECT id,status,depends_on,parent_id FROM tasks WHERE team_id=? AND status<>'cancelled'", tid)
+            require(isinstance(ids, list) and all(type(value) is int for value in ids)
+                    and len(ids) == len(set(ids)) and set(ids) == {task["id"] for task in current},
+                    "Danh sách bước phải chứa đủ các việc chưa hủy của nhóm.")
+            require(all(task["status"] in EDITABLE_STATUSES for task in current),
+                    "Hãy rút duyệt hoặc mở lại các việc đã chốt trước khi đổi quy trình.", 409)
+            source_id = validate_source(db, tid, data.get("source_document_id"))
+            previous = None
+            for index, task_id in enumerate(ids, 1):
+                db.execute("""UPDATE tasks SET depends_on=?,parent_id=NULL,step_order=?,
+                              source_document_id=COALESCE(source_document_id,?) WHERE id=?""",
+                           (previous, index, source_id, task_id))
+                note = f"Bước {index}. Chờ việc #{previous} được xác nhận." if previous else "Bước 1. Điểm bắt đầu của quy trình."
+                db.execute("INSERT INTO task_events(task_id,user_id,action,note) VALUES(?,?,'plan',?)",
+                           (task_id, uid, note))
+                previous = task_id
+            validate_work_graph(db, tid)
+            invalidate_report_if_changed(db, tid)
+            return {"ok": True}, None
         if path == "/api/team-delete":
             require(is_lead, "Chỉ trưởng nhóm mới có quyền xóa nhóm.", 403)
             db.execute("DELETE FROM report_votes WHERE report_id IN (SELECT id FROM reports WHERE team_id=?)", (tid,))
@@ -714,6 +1014,7 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("DELETE FROM task_events WHERE task_id IN (SELECT id FROM tasks WHERE team_id=?)", (tid,))
             db.execute("UPDATE tasks SET depends_on=NULL WHERE team_id=?", (tid,))
             db.execute("DELETE FROM tasks WHERE team_id=?", (tid,))
+            db.execute("DELETE FROM source_documents WHERE team_id=?", (tid,))
             db.execute("DELETE FROM notifications WHERE team_id=?", (tid,))
             db.execute("DELETE FROM handovers WHERE team_id=?", (tid,))
             db.execute("DELETE FROM members WHERE team_id=?", (tid,))
@@ -809,10 +1110,12 @@ class Handler(BaseHTTPRequestHandler):
             validate_dependency(db, tid, None, dep)
             parent = data.get("parent_id")
             validate_parent(db, tid, None, parent)
-            db.execute("""INSERT INTO tasks(team_id,title,description,scope,due,weight,source,assignee,reviewer,depends_on,parent_id)
-                          VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                       (tid, title, description, scope, due, weight, source, assignee, reviewer, dep, parent))
+            doc_id = validate_source(db, tid, data.get("source_document_id"))
+            db.execute("""INSERT INTO tasks(team_id,title,description,scope,due,weight,source,assignee,reviewer,depends_on,parent_id,source_document_id)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       (tid, title, description, scope, due, weight, source, assignee, reviewer, dep, parent, doc_id))
             validate_work_graph(db, tid)
+            db.execute("UPDATE tasks SET step_order=id WHERE team_id=? AND step_order=0", (tid,))
             if assignee is not None and assignee != uid:
                 notify(db, tid, assignee, f"Bạn được giao việc “{title}”.")
         elif path == "/api/tasks-batch":
@@ -820,12 +1123,20 @@ class Handler(BaseHTTPRequestHandler):
             items = data.get("tasks")
             require(isinstance(items, list) and 1 <= len(items) <= 25, "Chọn từ 1 đến 25 công việc.")
             lead = team_lead_id(db, tid)
+            sequential = data.get("sequential", False)
+            require(type(sequential) is bool, "Thứ tự công việc không hợp lệ.")
+            previous = None
+            order = one(db, "SELECT COALESCE(MAX(step_order),0) AS value FROM tasks WHERE team_id=?", tid)["value"]
             for item in items:
                 require(isinstance(item, dict), "Công việc không hợp lệ.")
                 title = field(item, "title", 120)
                 desc = optional(item, "description", 800)
-                db.execute("INSERT INTO tasks(team_id,title,description,reviewer) VALUES(?,?,?,?)",
-                           (tid, title, desc, lead))
+                doc_id = validate_source(db, tid, item.get("source_document_id"))
+                order += 1
+                new_id = db.execute("""INSERT INTO tasks(team_id,title,description,reviewer,source_document_id,depends_on,step_order)
+                                       VALUES(?,?,?,?,?,?,?)""",
+                                    (tid, title, desc, lead, doc_id, previous if sequential else None, order)).lastrowid
+                previous = new_id
         else:
             task_id = data.get("task")
             require(type(task_id) is int, "Việc không hợp lệ.")
@@ -888,11 +1199,12 @@ class Handler(BaseHTTPRequestHandler):
                 if reviewer is None:
                     reviewer = team_lead_id(db, tid)
                 validate_reviewer(db, tid, assignee, reviewer)
+                doc_id = validate_source(db, tid, data.get("source_document_id", task["source_document_id"]))
                 db.execute("""UPDATE tasks SET title=?,description=?,scope=?,due=?,weight=?,source=?,
-                              depends_on=?,assignee=?,reviewer=?,parent_id=? WHERE id=?""",
+                              depends_on=?,assignee=?,reviewer=?,parent_id=?,source_document_id=? WHERE id=?""",
                            (field(data, "Tên việc", 120), optional(data, "Mô tả", 800),
                             optional(data, "Phạm vi", 200), due, weight,
-                            web_link(data, "Link tài liệu"), dep, assignee, reviewer, parent, task_id))
+                            web_link(data, "Link tài liệu"), dep, assignee, reviewer, parent, doc_id, task_id))
                 validate_work_graph(db, tid)
                 if assignee is not None and assignee != task["assignee"]:
                     notify(db, tid, assignee, f"Bạn được giao việc “{field(data, 'Tên việc', 120)}”.")
@@ -908,6 +1220,7 @@ class Handler(BaseHTTPRequestHandler):
                     require(is_assignee or is_lead, "Chỉ người phụ trách hoặc trưởng nhóm được bắt đầu việc.", 403)
                     require(task["assignee"] is not None, "Hãy giao việc cho thành viên trước.", 409)
                     require(status in ("todo", "changes_requested", "blocked"), "Trạng thái hiện tại không thể chuyển sang Đang thực hiện.", 409)
+                    require(prerequisite_done(db, task), "Bước trước chưa được xác nhận. Hãy hoàn tất bước trước rồi bắt đầu việc này.", 409)
                     status = "in_progress"
                 elif action == "submit":
                     require(is_assignee, "Chỉ người được giao mới gửi duyệt.", 403)
@@ -921,7 +1234,7 @@ class Handler(BaseHTTPRequestHandler):
                     status = "in_progress"
                 elif action in ("approve", "return"):
                     require(status == "in_review", "Việc chưa ở trạng thái chờ duyệt.", 409)
-                    require(is_reviewer, "Chỉ người duyệt được chỉ định mới có quyền xác nhận hoặc trả lại việc này.", 403)
+                    require(is_reviewer or is_lead, "Chỉ người duyệt hoặc trưởng nhóm có quyền xác nhận hoặc trả lại việc này.", 403)
                     if task["assignee"] == uid and team_member_count(db, tid) > 1:
                         raise Problem(403, "Không thể tự duyệt việc của chính mình trong nhóm nhiều thành viên.")
                     if action == "approve":
@@ -953,8 +1266,8 @@ class Handler(BaseHTTPRequestHandler):
                 event_id = db.execute("INSERT INTO task_events(task_id,user_id,action,note) VALUES(?,?,?,?)",
                                       (task_id, uid, action, note)).lastrowid
                 if action == "submit":
-                    if rev_uid and rev_uid != uid:
-                        notify(db, tid, rev_uid, f"{user['name']} đã gửi duyệt việc “{task['title']}”.")
+                    for recipient in {rev_uid, team_lead_id(db, tid)} - {None, uid}:
+                        notify(db, tid, recipient, f"{user['name']} đã gửi duyệt việc “{task['title']}”.")
                 elif action == "approve":
                     if task["assignee"] and task["assignee"] != uid:
                         notify(db, tid, task["assignee"], f"Việc “{task['title']}” đã được {user['name']} xác nhận.")
@@ -1017,7 +1330,8 @@ class Handler(BaseHTTPRequestHandler):
                     "description": team["description"], "due": team["due"],
                     "role": team["role"],
                     "invite": team["invite"] if team["role"] == "lead" or not any(m["role"] == "lead" for m in content["members"]) and team["creator_id"] == uid else None,
-                    **content, "report": report_state(db, team["id"], uid, content),
+                    **content, "documents": source_list(db, team["id"], uid), "upload_revision": team["upload_revision"],
+                    "report": report_state(db, team["id"], uid, content),
                     "events": rows(db, """SELECT e.id,e.task_id,e.user_id,e.action,e.note,e.created_at,u.name,t.title AS task_title
                                           FROM task_events e
                                           JOIN tasks t ON t.id=e.task_id JOIN users u ON u.id=e.user_id
@@ -1045,6 +1359,10 @@ def initialize_database(path):
             ("tasks", "source", "TEXT NOT NULL DEFAULT ''"),
             ("tasks", "depends_on", "INTEGER REFERENCES tasks(id)"),
             ("tasks", "parent_id", "INTEGER REFERENCES tasks(id)"),
+            ("tasks", "source_document_id", "INTEGER REFERENCES source_documents(id)"),
+            ("tasks", "step_order", "INTEGER NOT NULL DEFAULT 0"),
+            ("teams", "upload_revision", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_documents", "archived", "INTEGER NOT NULL DEFAULT 0"),
             ("reports", "invalidated", "INTEGER NOT NULL DEFAULT 0"),
             ("evidence", "event_id", "INTEGER REFERENCES task_events(id)"),
             ("evidence", "created_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
@@ -1052,6 +1370,7 @@ def initialize_database(path):
             if name not in {column[1] for column in db.execute(f"PRAGMA table_info({table})")}:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
         db.execute("CREATE INDEX IF NOT EXISTS task_children ON tasks(parent_id)")
+        db.execute("UPDATE tasks SET step_order=id WHERE step_order=0")
         db.execute("CREATE INDEX IF NOT EXISTS task_submission_events ON task_events(task_id,action,id)")
         db.commit()
 

@@ -1,7 +1,7 @@
 import re
 from pathlib import PurePosixPath
 
-PROJECT_TYPES = {".txt", ".md", ".rst", ".adoc", ".csv", ".py", ".js", ".jsx", ".ts", ".tsx",
+PROJECT_TYPES = {".txt", ".md", ".rst", ".adoc", ".csv", ".pdf", ".docx", ".py", ".js", ".jsx", ".ts", ".tsx",
                  ".html", ".css", ".java", ".kt", ".go", ".rs", ".c", ".cpp", ".h", ".cs",
                  ".php", ".rb", ".sql", ".json", ".yaml", ".yml", ".toml", ".xml", ".vue", ".svelte"}
 IGNORED_DIRS = {".git", ".svn", ".hg", "node_modules", "vendor", ".venv", "venv",
@@ -21,6 +21,7 @@ def project_policy():
         "extensions": sorted(PROJECT_TYPES), "ignore_dirs": sorted(IGNORED_DIRS),
         "ignore_names": sorted(IGNORED_NAMES), "max_files": PROJECT_MAX_CANDIDATES,
         "max_file_bytes": PROJECT_MAX_FILE, "max_upload_bytes": PROJECT_MAX_UPLOAD,
+        "max_candidates": PROJECT_MAX_CANDIDATES,
     }
 
 

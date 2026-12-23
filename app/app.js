@@ -19,6 +19,7 @@ const icons = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 4h2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
   link: '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/>',
   folder: '<path d="M3 5h7l2 3h9v12H3Z"/>',
   menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
@@ -30,6 +31,7 @@ const icons = {
 
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.file}</svg>`;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brandMarkup = () => '<div class="brand"><img class="brand-logo" src="/assets/teampulse-mark-cutout-v3.png" alt="TeamPulse" width="76" height="76"></div>';
 const statusNames = {
   todo: 'Chưa bắt đầu',
   in_progress: 'Đang thực hiện',
@@ -49,10 +51,13 @@ const eventNames = {
   reopen: 'mở lại công việc',
   cancel: 'đã hủy việc',
   feedback: 'đã phản hồi',
+  plan: 'đã điều chỉnh thứ tự thực hiện',
 };
 const editableStatuses = new Set(['todo', 'in_progress', 'changes_requested', 'blocked']);
 const avatarColors = ['#dfeee7', '#e2eafa', '#f7e8dd', '#ece4f4', '#ddeef3', '#f4e4e8'];
 const aiDescriptions = new Map();
+const aiSourceByTitle = new Map();
+let aiSequential = false;
 const sampleTeam = {
   name: 'Đồ án Tư duy thiết kế',
   description: 'Minh bạch đóng góp trong đồ án nhóm — Công sức tự lên tiếng.',
@@ -75,16 +80,164 @@ let state = null;
 let view = 'overview';
 let tab = 'all';
 let displayMode = 'list';
+const selectedTaskIds = new Set();
+let taskSelectionTeam = null;
 let filterStatus = '';
 let filterUser = '';
 let search = '';
 let authMode = 'login';
 let modalTaskId = null;
 let aiDraft = [];
+let aiSourceIds = [];
 let aiModels = [];
 let busy = false;
+let actionDone = Promise.resolve();
+const draftRestores = new WeakMap();
 let polling = false;
 let searchTimer;
+let coordination = null;
+let coordinating = false;
+const draftForms = new Set(['task-form', 'evidence-form', 'reason-form', 'create-team-form',
+  'feedback-form', 'group-settings-form', 'ai-form', 'documents-form', 'workflow-form']);
+const draftTimers = new Map();
+const draftQueues = new Map();
+
+function draftInfo(form) {
+  if (!me() || !draftForms.has(form.id) || form.dataset.draftComplete) return null;
+  const scope = form.id === 'create-team-form' ? 0 : team()?.id || 0;
+  const baseKey = [form.id, form.dataset.id || '', form.dataset.edit || '',
+    form.dataset.task || '', form.dataset.act || '', form.dataset.parent || ''].join(':');
+  const uploadRevision = ['ai-form', 'documents-form'].includes(form.id) ? team()?.upload_revision || 0 : 0;
+  const key = uploadRevision ? `u${uploadRevision}:${baseKey}` : baseKey;
+  return { team: scope, key, storage: `teampulse-draft:${me().id}:${scope}:${key}` };
+}
+
+function draftFields(form) {
+  return [...form.elements].filter(el => el.id && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) &&
+    !['password', 'file', 'submit', 'button'].includes(el.type)).map(el => ({
+      id: el.id, value: el.value, checked: el.checked,
+    }));
+}
+
+function showDraftStatus(form, text) {
+  const status = form.querySelector('.draft-status');
+  if (status) status.textContent = text;
+}
+
+function rememberDraft(form) {
+  const info = draftInfo(form);
+  if (!info) return;
+  form.dataset.draftDirty = 'true';
+  form.dataset.draftRevision = String(Number(form.dataset.draftRevision || 0) + 1);
+  const draft = { fields: draftFields(form), updated: Date.now() };
+  try { localStorage.setItem(info.storage, JSON.stringify(draft)); } catch {}
+  clearTimeout(draftTimers.get(info.storage));
+  draftTimers.set(info.storage, setTimeout(() => saveDraft(form), 500));
+  showDraftStatus(form, 'Đang lưu bản nháp…');
+}
+
+function saveDraft(form) {
+  const info = draftInfo(form);
+  if (!info) return Promise.resolve();
+  clearTimeout(draftTimers.get(info.storage));
+  if (form.dataset.draftLoading === 'true') {
+    form.dataset.saveAfterRestore = 'true';
+    return Promise.resolve();
+  }
+  const fields = draftFields(form);
+  const revision = form.dataset.draftRevision;
+  const selected = [...form.elements].filter(el => el.type === 'file' && el.id).map(el => ({
+    id: el.id, files: [...el.files],
+  }));
+  const updated = Date.now();
+  const previous = draftQueues.get(info.storage) || Promise.resolve();
+  const pending = previous.catch(() => {}).then(async () => {
+    const count = selected.reduce((sum, item) => sum + item.files.length, 0);
+    const bytes = selected.reduce((sum, item) => sum + item.files.reduce((size, file) => size + file.size, 0), 0);
+    if (count > 160 || bytes > 8 * 1024 * 1024) throw new Error('Các tệp trong bản nháp vượt 8 MiB.');
+    const files = [];
+    for (const item of selected) {
+      const encoded = [];
+      for (const file of item.files) {
+        const data = await encodedFile(file);
+        encoded.push({ ...data, type: file.type, path: file.webkitRelativePath || '' });
+      }
+      files.push({ id: item.id, files: encoded });
+    }
+    await api('draft', { team: info.team, key: info.key, draft: { fields, files, updated } });
+    if (form.dataset.draftRevision === revision) {
+      showDraftStatus(form, 'Đã lưu bản nháp · Có thể đóng và mở lại để viết tiếp.');
+    }
+  }).catch(error => showDraftStatus(form, 'Chưa lưu được lên máy chủ. ' + error.message));
+  draftQueues.set(info.storage, pending);
+  return pending;
+}
+
+async function restoreDraft(form) {
+  const info = draftInfo(form);
+  if (!info) return;
+  form.dataset.draftLoading = 'true';
+  const status = document.createElement('p');
+  status.className = 'draft-status field full';
+  status.setAttribute('role', 'status');
+  status.textContent = 'Bản nháp được tự động lưu khi bạn nhập.';
+  form.prepend(status);
+  let local;
+  try { local = JSON.parse(localStorage.getItem(info.storage)); } catch {}
+  const applyFields = draft => {
+    for (const item of draft?.fields || []) {
+      const control = document.getElementById(item.id);
+      if (!control || control.form !== form || ['file', 'password'].includes(control.type)) continue;
+      if (control.id === 'ai-model' && item.value && ![...control.options].some(option => option.value === item.value)) {
+        control.add(new Option(item.value, item.value));
+      }
+      control.value = item.value;
+      if (['checkbox', 'radio'].includes(control.type)) control.checked = item.checked;
+    }
+    if (form.id === 'workflow-form') renderWorkflowRows(form);
+  };
+  applyFields(local);
+  try {
+    const { draft: remote } = await api('draft?' + new URLSearchParams({ team: info.team, key: info.key }));
+    if (!form.isConnected) return;
+    const draft = local && (!remote || local.updated > remote.updated) ? local : remote;
+    if (!form.dataset.draftDirty) applyFields(draft);
+    for (const item of remote?.files || []) {
+      const control = document.getElementById(item.id);
+      if (!control || control.form !== form || control.type !== 'file' || control.files.length) continue;
+      const transfer = new DataTransfer();
+      for (const data of item.files) {
+        const file = new File([Uint8Array.from(atob(data.body), ch => ch.charCodeAt(0))],
+          data.name, { type: data.type });
+        if (data.path) Object.defineProperty(file, 'webkitRelativePath', { value: data.path });
+        transfer.items.add(file);
+      }
+      control.files = transfer.files;
+    }
+    if (draft && !form.dataset.draftDirty) showDraftStatus(form, 'Đã khôi phục bản nháp và tệp đã chọn.');
+  } catch {
+    showDraftStatus(form, local ? 'Đã khôi phục chữ đang nhập trên máy này. Chưa kết nối được bản lưu máy chủ.' :
+      'Chưa tải được bản nháp từ máy chủ.');
+  } finally {
+    form.dataset.draftLoading = 'false';
+    updateUploadSelection(form);
+    if (form.dataset.saveAfterRestore && !form.dataset.draftComplete) saveDraft(form);
+  }
+}
+
+async function discardDraft(form) {
+  const info = draftInfo(form);
+  if (!info) return;
+  form.dataset.draftComplete = 'true';
+  clearTimeout(draftTimers.get(info.storage));
+  try { localStorage.removeItem(info.storage); } catch {}
+  await draftQueues.get(info.storage);
+  try { await api('draft', { team: info.team, key: info.key, delete: true }); } catch {}
+}
+
+function saveOpenDrafts() {
+  for (const form of dialog.querySelectorAll('form')) saveDraft(form);
+}
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let reviewClockKey = '';
 const reviewWarningHours = 48;
@@ -113,6 +266,7 @@ async function api(path, data) {
 }
 
 function selectTeam(id) {
+  selectedTaskIds.clear();
   teamId = id == null ? null : String(id);
   inviteCode = null;
   history.replaceState(null, '', teamId ? '/?team=' + teamId : '/');
@@ -146,6 +300,18 @@ async function refresh(silent = false) {
   render();
   if (modalTaskId && dialog.open && state.team?.tasks.some(t => t.id === modalTaskId)) {
     openTaskDetail(modalTaskId);
+  }
+  if (team() && coordination?.team !== team().id) {
+    const historyTeam = team().id;
+    try {
+      const history = await api('ai-history?' + new URLSearchParams({ team: historyTeam, kind: 'coordination' }));
+      if (team()?.id === historyTeam && history.items.length) {
+        const previous = history.items[0].result;
+        coordination = { team: historyTeam, taskKey: JSON.stringify({ tasks: previous.task_state,
+          documents: previous.source_document_ids || [] }), result: previous };
+        render();
+      }
+    } catch {}
   }
 }
 
@@ -218,7 +384,7 @@ const emptyBox = (text, ico = 'folder') => `<div class="empty">${icon(ico)}${tex
 
 function encodedFile(file, limit = 5 * 1024 * 1024) {
   if (!file || !file.name) return Promise.resolve(null);
-  if (!file.size || file.size > limit) throw new Error('File rỗng hoặc vượt dung lượng tối đa 5 MB.');
+  if (!file.size || file.size > limit) throw new Error(`File rỗng hoặc vượt dung lượng tối đa ${Math.round(limit / 1024)} KiB.`);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve({ name: file.name, body: reader.result.split(',')[1] });
@@ -253,7 +419,7 @@ function renderLogin() {
   document.getElementById('main').innerHTML = `
     <section class="login-layout">
       <div class="login-story">
-        <div class="brand"><span class="brand-mark">${icon('pulse')}</span>TeamPulse</div>
+        ${brandMarkup()}
         <h1>${inv ? `Lời mời vào<br>${esc(inv.name)}` : 'Công sức tự lên tiếng.<br>Không ai phải “tố” ai.'}</h1>
         <p>${inv ? (inv.has_lead ? 'Đăng nhập hoặc tạo tài khoản để tham gia nhóm với vai trò Thành viên.' : 'Đăng nhập để tham gia và chọn vai trò trong nhóm.') : 'Quản lý công việc 7 trạng thái, người duyệt riêng, bằng chứng có phiên bản và bảng đóng góp xuất PDF.'}</p>
         <div class="login-illustration">${icon('users')}<span>Dữ liệu dùng chung thật qua máy chủ Python + SQLite.</span></div>
@@ -312,6 +478,7 @@ function renderShell() {
   const nav = [
     ['overview', 'Tổng quan', 'grid'],
     ['tasks', 'Công việc', 'task'],
+    ['documents', 'Tài liệu đồ án', 'folder'],
     ['calendar', 'Lịch deadline', 'calendar'],
     ['reviews', 'Theo dõi duyệt', 'clock'],
     ['evidence', 'Bằng chứng', 'folder'],
@@ -322,7 +489,7 @@ function renderShell() {
   const activeTeam = team();
   const activeTaskCount = tasks().filter(t => t.status !== 'cancelled').length;
   document.getElementById('sidebar').innerHTML = `
-    <div class="brand"><span class="brand-mark">${icon('pulse')}</span>TeamPulse</div>
+    ${brandMarkup()}
     <div class="project-pick">
       <label for="project-select">KHÔNG GIAN NHÓM</label>
       <select id="project-select" aria-label="Chọn nhóm">
@@ -403,7 +570,8 @@ function childrenFinished(id) {
 function hierarchyMarkup(task) {
   const parent = tasks().find(item => item.id === task.parent_id);
   const children = childTasks(task.id).filter(item => item.status !== 'cancelled');
-  return `${parent ? `<button class="hierarchy-link" type="button" data-action="detail" data-id="${parent.id}">↳ ${esc(parent.title)}</button>` : ''}
+  return `<span class="pill teal">Bước ${tasks().findIndex(item => item.id === task.id) + 1}</span>
+    ${parent ? `<button class="hierarchy-link" type="button" data-action="detail" data-id="${parent.id}">↳ ${esc(parent.title)}</button>` : ''}
     ${children.length ? `<span class="pill teal">${children.filter(item => item.status === 'confirmed').length}/${children.length} việc con đã xác nhận</span>` : ''}`;
 }
 
@@ -511,12 +679,10 @@ function taskTable(list) {
     const rev = memberById(effectiveReviewerId(t));
     const evCount = team().evidence.filter(e => e.task_id === t.id && !e.event_id).length;
     const depBlocked = isBlockedByDep(t);
-    return `<tr>
+    return `<tr class="${selectedTaskIds.has(t.id) ? 'task-row-selected' : ''}">
       <td class="title-cell">
-        <button type="button" class="task-title" data-action="detail" data-id="${t.id}">
-          <span class="task-check ${t.status === 'confirmed' ? 'done' : ''}">${t.status === 'confirmed' ? icon('check') : ''}</span>${esc(t.title)}
-        </button>
-        <div class="task-meta" style="padding-left:28px">
+        <div class="task-row-title">${taskSelectionCheckbox(t)}<button type="button" class="task-title" data-action="detail" data-id="${t.id}">${esc(t.title)}</button></div>
+        <div class="task-meta" ${isLead() ? 'style="padding-left:28px"' : ''}>
           ${hierarchyMarkup(t)}${reviewBadge(t)}
           ${icon('file')}${evCount} bằng chứng
           ${depBlocked ? '<span>·</span><span class="pill warn">Chờ việc trước</span>' : ''}
@@ -527,7 +693,7 @@ function taskTable(list) {
       <td>${rev ? `<span class="assignee">${avatarHtml(rev)}<span class="name">${esc(rev.name)}</span></span>` : '<span class="muted">—</span>'}</td>
       <td>${statusBadge(t.status)}</td>
       <td><span class="deadline ${isDueSoon(t) ? 'soon' : ''}">${fmtDate(t.due)}${isOverdue(t) ? ' · Quá hạn' : ''}</span></td>
-      <td><button type="button" class="icon-button" data-action="detail" data-id="${t.id}" aria-label="Chi tiết ${esc(t.title)}">${icon('more')}</button></td>
+      <td><div class="task-row-actions"><button type="button" class="icon-button" data-action="detail" data-id="${t.id}" aria-label="Chi tiết ${esc(t.title)}">${icon('more')}</button>${isLead() ? `<button type="button" class="icon-button delete-task-icon" data-action="delete-task" data-id="${t.id}" aria-label="Xóa công việc ${esc(t.title)}">${icon('trash')}</button>` : ''}</div></td>
     </tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -543,10 +709,12 @@ function taskBoard(list) {
     const items = list.filter(pred);
     return `<div class="board-column"><h3>${label} (${items.length})</h3>${items.map(t => {
       const owner = memberById(t.assignee);
-      return `<div class="board-card">
+      return `<div class="board-card ${selectedTaskIds.has(t.id) ? 'task-row-selected' : ''}">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+          ${taskSelectionCheckbox(t)}
           ${statusBadge(t.status)}
           ${isBlockedByDep(t) ? '<span class="pill warn">Chờ việc trước</span>' : ''}
+          ${isLead() ? `<button type="button" class="icon-button delete-task-icon" data-action="delete-task" data-id="${t.id}" aria-label="Xóa công việc ${esc(t.title)}">${icon('trash')}</button>` : ''}
         </div>
         <button type="button" class="task-title" data-action="detail" data-id="${t.id}">${esc(t.title)}</button>
         <div class="task-hierarchy">${hierarchyMarkup(t)}${reviewBadge(t)}</div>
@@ -562,11 +730,14 @@ function taskBoard(list) {
 function taskPanel(compact = false) {
   const found = visibleTasks();
   const shown = compact && displayMode === 'list' ? found.slice(0, 8) : found;
+  const displayedIds = new Set(shown.map(task => task.id));
+  for (const id of selectedTaskIds) if (!displayedIds.has(id)) selectedTaskIds.delete(id);
   return `
     <div class="panel-header">
       <div>
         <h2>${compact ? 'Công việc của nhóm' : 'Danh sách công việc'}</h2>
-        <small>Tiến độ tính theo tỷ lệ công việc đã được người duyệt xác nhận</small>
+        <small>Thực hiện theo số bước. Bước có phụ thuộc chỉ bắt đầu sau khi bước trước được xác nhận.</small>
+        ${isLead() && tasks().some(task => task.status !== 'cancelled') ? btn('Sắp xếp quy trình', 'workflow-order', '', 'small') : ''}
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         <button type="button" class="icon-button" data-action="display" aria-label="Đổi dạng hiển thị" title="${displayMode === 'list' ? 'Xem bảng Kanban 4 cột' : 'Xem dạng danh sách'}">${icon(displayMode === 'list' ? 'board' : 'task')}</button>
@@ -592,11 +763,48 @@ function taskPanel(compact = false) {
       </select>
       <button type="button" class="button small right" data-action="display">${icon(displayMode === 'list' ? 'board' : 'task')}${displayMode === 'list' ? 'Bảng Kanban' : 'Danh sách'}</button>
     </div>
+    ${isLead() && tasks().length ? `<div class="task-selection-toolbar" aria-label="Chọn và xóa công việc">
+      <label><input type="checkbox" class="task-select" data-task-select-all ${shown.length ? '' : 'disabled'}> Chọn ${shown.length} việc đang hiển thị</label>
+      <span data-task-selection-count role="status">Đã chọn ${selectedTaskIds.size} việc</span>
+      <button type="button" class="button small" data-action="clear-task-selection" ${selectedTaskIds.size ? '' : 'disabled'}>Bỏ chọn</button>
+      <button type="button" class="button small danger" data-action="delete-selected-tasks" ${selectedTaskIds.size ? '' : 'disabled'}>${icon('trash')}Xóa đã chọn</button>
+      <button type="button" class="button small danger task-delete-all" data-action="delete-all-tasks">Xóa tất cả (${tasks().length})</button>
+    </div>` : ''}
     ${found.length ? (displayMode === 'board' ? taskBoard(found) : taskTable(shown)) : emptyBox('Chưa có công việc phù hợp. Thử đổi bộ lọc hoặc tạo công việc mới.', 'task')}
     <div class="panel-footer">
       <span>Hiển thị ${shown.length} / ${found.length} công việc</span>
       <span>Đồng bộ trực tiếp với SQLite</span>
     </div>`;
+}
+
+function taskSelectionCheckbox(task) {
+  return isLead() ? `<input type="checkbox" class="task-select" data-task-select value="${task.id}" aria-label="Chọn công việc ${esc(task.title)}" ${selectedTaskIds.has(task.id) ? 'checked' : ''}>` : '';
+}
+
+function updateTaskSelectionUI() {
+  const inputs = [...document.querySelectorAll('[data-task-select]')];
+  inputs.forEach(input => {
+    input.checked = selectedTaskIds.has(Number(input.value));
+    input.closest('tr, .board-card')?.classList.toggle('task-row-selected', input.checked);
+  });
+  const checked = inputs.filter(input => input.checked).length;
+  const all = document.querySelector('[data-task-select-all]');
+  if (all) { all.checked = inputs.length > 0 && checked === inputs.length; all.indeterminate = checked > 0 && checked < inputs.length; }
+  const count = document.querySelector('[data-task-selection-count]');
+  if (count) count.textContent = `Đã chọn ${selectedTaskIds.size} việc`;
+  document.querySelectorAll('[data-action="delete-selected-tasks"], [data-action="clear-task-selection"]').forEach(button => { button.disabled = !selectedTaskIds.size; });
+}
+
+function openTaskDeletion(ids, all = false) {
+  if (!isLead()) return;
+  const chosen = tasks().filter(task => ids.includes(task.id));
+  if (!chosen.length) return toast('Chọn công việc cần xóa.', true);
+  modalTaskId = null;
+  openDialog(all ? `Xóa tất cả ${chosen.length} công việc?` : `Xóa ${chosen.length} công việc?`,
+    'Xóa công việc cùng bằng chứng, tệp đính kèm và lịch sử duyệt của các việc đó.',
+    `<ul class="task-delete-preview">${chosen.slice(0, 5).map(task => `<li>${esc(task.title)}</li>`).join('')}${chosen.length > 5 ? `<li>Và ${chosen.length - 5} việc khác.</li>` : ''}</ul>
+    <p class="notice">Các việc còn lại sẽ được nối tới bước trước hoặc cấp cha còn tồn tại. Tài liệu đề bài và tài khoản được giữ. Báo cáo đã chốt sẽ cần cập nhật. Thao tác xóa không thể hoàn tác trên giao diện.</p>
+    <div class="dialog-actions">${btn('Giữ lại', 'close')}<button type="button" class="button danger" data-action="confirm-delete-tasks" data-ids="${esc(JSON.stringify(chosen.map(task => task.id)))}" data-all="${all}">${icon('trash')}Xóa ${chosen.length} công việc</button></div>`);
 }
 
 function overviewView() {
@@ -638,26 +846,68 @@ function overviewView() {
         </section>
       </div>
       <aside class="right-rail">
+        ${coordinationPanel()}
         <section class="ai-panel">
           <div class="ai-heading">${icon('spark')}<h2>Trợ lý AI chia việc</h2></div>
           <p>Chọn file đề bài hoặc cả thư mục dự án. Backend tự lọc bí mật, phân loại bằng Decision/Flash rồi sinh việc kèm trích dẫn nguồn.</p>
-          <button type="button" class="drop-zone" data-action="ai" style="width:100%">${icon('upload')}<strong>Chọn đề bài hoặc thư mục</strong><small>TXT, MD, CSV hoặc folder project</small></button>
+          <button type="button" class="drop-zone" data-action="ai" style="width:100%">${icon('upload')}<strong>Chọn đề bài hoặc thư mục</strong><small>PDF, Word, TXT, MD, CSV hoặc folder project</small></button>
           ${btn('Gợi ý chia việc', 'ai', 'spark', 'primary')}
           <p class="small-note">${state.services.ai_providers?.blue && state.services.ai_providers?.openrouter ? 'Blue LLM chính · OpenRouter 3-model backup' : state.services.ai_providers?.blue ? 'Blue LLM đã sẵn sàng' : state.services.ai_providers?.openrouter ? 'OpenRouter đã sẵn sàng (chưa dán BLUE_LLM_KEY)' : 'Chưa cấu hình API key trong app/.env'}</p>
         </section>
         <section class="panel">
           <div class="panel-header"><h2>Hoạt động gần đây</h2>${icon('clock')}</div>
-          <div class="activity-list">
-            ${(team().events || []).slice(0, 6).map(ev => `
+          <div class="activity-list" tabindex="0" role="region" aria-label="Hoạt động gần đây, cuộn để xem thêm">
+            ${(team().events || []).map(ev => `
               <div class="activity">
                 <i class="activity-dot"></i>
                 <b>${esc(ev.name)}</b> ${eventNames[ev.action] || ev.action} “${esc(ev.task_title)}”${ev.note ? `<br><span class="muted">${esc(ev.note.slice(0, 80))}</span>` : ''}
                 <time>${ago(ev.created_at)}</time>
               </div>`).join('') || '<p class="muted">Chưa có hoạt động duyệt việc.</p>'}
           </div>
+          ${(team().events || []).length > 3 ? '<small class="activity-scroll-hint">Cuộn trong khung để xem thêm hoạt động.</small>' : ''}
         </section>
       </aside>
     </div>`;
+}
+
+function coordinationPanel() {
+  const taskKey = coordinationKey();
+  const result = coordination?.team === team().id && coordination.taskKey === taskKey ? coordination.result : null;
+  return `<section class="panel coordination-panel" aria-labelledby="coordination-title" aria-busy="${coordinating}">
+    <div class="panel-header"><h2 id="coordination-title">Agent điều phối</h2>${icon('spark')}</div>
+    <div class="coordination-body">
+      <p>Gợi ý việc cần ưu tiên từ deadline, việc phụ thuộc và thời gian chờ duyệt.</p>
+      <details class="agent-guide"><summary>Cách dùng Agent điều phối</summary>
+        <ol><li>Giao người phụ trách, đặt hạn và chọn người duyệt cho các công việc.</li>
+        <li>Bấm Phân tích nhóm để xem tối đa 3 việc cần ưu tiên.</li>
+        <li>Bấm tên việc để xem bằng chứng, gửi duyệt hoặc xử lý vướng mắc. Khi dữ liệu thay đổi, bấm phân tích lại.</li></ol>
+        <p>Agent đưa gợi ý. Thao tác cập nhật và duyệt việc do thành viên có quyền thực hiện. Kết quả được lưu theo tài khoản và nhóm.</p>
+        <p>Khi bấm phân tích, tên và tình trạng tối đa 3 việc cùng trích đoạn tối đa 3 tài liệu đang dùng được gửi tới Blue LLM.</p>
+      </details>
+      <p>${team()?.documents?.filter(doc => doc.active).length || 0} tài liệu đang dùng cho đồ án. ${btn('Xem tài liệu', 'nav', '', 'small', 'data-view="documents"')}</p>
+      <button type="button" class="button primary" data-action="coordinate" ${coordinating || !state.services.ai_providers?.blue ? 'disabled' : ''}>
+        ${coordinating ? 'Đang phân tích…' : 'Phân tích nhóm'}
+      </button>
+      ${!state.services.ai_providers?.blue ? '<p class="notice">Điền BLUE_LLM_KEY trong app/.env và khởi động lại để dùng Agent.</p>' : ''}
+      ${result ? `<div class="coordination-result" tabindex="0" role="region" aria-label="Kết quả Agent điều phối, cuộn để xem thêm">
+        ${result.mode === 'rules' ? `<div class="notice">Blue LLM chưa trả lời. ${esc(result.provider_error)} Đây là ưu tiên tạm tính theo quy tắc của ứng dụng. Bạn có thể bấm Phân tích nhóm để thử lại.</div>` : ''}
+        <p>${esc(result.summary)}</p>
+        ${result.priorities.map(item => {
+          const task = tasks().find(task => task.id === item.task_id);
+          return task ? `<article class="coordination-item">
+            <button type="button" class="task-title" data-action="detail" data-id="${task.id}">${esc(task.title)}</button>
+            <p>${esc(item.reason)}</p><p class="coordination-step">${esc(item.next_step)}</p>
+          </article>` : '';
+        }).join('')}
+        <small>${result.generated_at ? 'Phân tích lúc ' + esc(fmtDateTime(result.generated_at)) : ''}${result.cached ? ' · Kết quả đã lưu trong 5 phút' : ''}</small>
+      </div><small class="coordination-scroll-hint">Cuộn trong khung kết quả để xem thêm.</small>` : ''}
+    </div></section>`;
+}
+
+function coordinationKey() {
+  return JSON.stringify({ tasks: tasks().map(task => ['id', 'title', 'status', 'assignee', 'reviewer',
+    'due', 'parent_id', 'depends_on', 'submitted_at'].map(key => task[key] ?? null)),
+    documents: (team()?.documents || []).filter(doc => doc.active).slice(0, 3).map(doc => doc.id) });
 }
 
 function evidenceView() {
@@ -947,6 +1197,13 @@ function render() {
     return;
   }
   document.body.classList.remove('signed-out');
+  if (taskSelectionTeam !== team()?.id || !isLead()) {
+    selectedTaskIds.clear();
+    taskSelectionTeam = team()?.id || null;
+  } else {
+    const existingIds = new Set(tasks().map(task => task.id));
+    for (const id of selectedTaskIds) if (!existingIds.has(id)) selectedTaskIds.delete(id);
+  }
   renderShell();
   const main = document.getElementById('main');
   if (!team()) {
@@ -956,6 +1213,7 @@ function render() {
   const views = {
     overview: overviewView,
     calendar: calendarView,
+    documents: documentsView,
     reviews: reviewsView,
     tasks: () => pageHead(
       'Công việc, rõ người rõ hạn.',
@@ -969,6 +1227,8 @@ function render() {
     settings: settingsView,
   };
   main.innerHTML = (views[view] || overviewView)();
+  updateTaskSelectionUI();
+  for (const form of main.querySelectorAll('form')) draftRestores.set(form, restoreDraft(form));
 }
 
 function openConfirmDialog(title, message, confirmAction, extra = '', danger = true) {
@@ -984,12 +1244,14 @@ function openConfirmDialog(title, message, confirmAction, extra = '', danger = t
 }
 
 function openDialog(title, subtitle, body) {
+  saveOpenDrafts();
   document.getElementById('dialog-body').innerHTML = `
     <div class="dialog-head">
       <div><h2 id="dialog-title">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>
       <button type="button" class="icon-button" data-action="close" aria-label="Đóng">${icon('close')}</button>
     </div>${body}`;
   if (!dialog.open) dialog.showModal();
+  for (const form of dialog.querySelectorAll('form')) draftRestores.set(form, restoreDraft(form));
 }
 
 function memberOptions(selected, allowEmpty = false) {
@@ -1005,7 +1267,7 @@ function openTaskForm(id = null, parentId = null) {
   openDialog(
     t ? 'Điều chỉnh công việc' : 'Tạo công việc mới',
     'Chốt người phụ trách, người duyệt riêng, hạn chót và phụ thuộc việc trước.',
-    `<form id="task-form" data-id="${t?.id || ''}">
+    `<form id="task-form" data-id="${t?.id || ''}" data-parent="${parentId || ''}">
       <div class="fields">
         <div class="field full"><label for="tf-title">Tên công việc</label><input id="tf-title" name="Tên việc" required maxlength="120" value="${esc(t?.title || '')}" placeholder="Ví dụ: Tổng hợp biên bản phỏng vấn"></div>
         <div class="field full"><label for="tf-desc">Mô tả & tiêu chí hoàn thành</label><textarea id="tf-desc" name="Mô tả" maxlength="800" placeholder="Kết quả cần bàn giao là gì?">${esc(t?.description || '')}</textarea></div>
@@ -1016,6 +1278,7 @@ function openTaskForm(id = null, parentId = null) {
         <div class="field full"><label for="tf-dep">Chờ việc trước (phụ thuộc)</label><select id="tf-dep" name="depends_on"><option value="">Làm độc lập</option>${tasks().filter(x => x.id !== t?.id && x.status !== 'cancelled').map(x => `<option value="${x.id}" ${t?.depends_on === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>
         <div class="field full"><label for="tf-parent">Công việc cha</label><select id="tf-parent" name="parent_id"><option value="">Công việc độc lập</option>${tasks().filter(x => x.id !== t?.id && editableStatuses.has(x.status)).map(x => `<option value="${x.id}" ${(t?.parent_id ?? parentId) === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select><small>Việc cha được gửi duyệt khi các việc con đã được xác nhận hoặc hủy.</small></div>
         <div class="field full"><label for="tf-source">Link tài liệu Drive / Repo GitHub</label><input id="tf-source" name="Link tài liệu" type="url" maxlength="1000" value="${esc(t?.source || '')}" placeholder="https://docs.google.com/… hoặc https://github.com/…"></div>
+        <div class="field full"><label for="tf-document">Tài liệu nguồn trong đồ án</label><select id="tf-document" name="source_document_id"><option value="">Chưa gắn tài liệu</option>${(team()?.documents || []).map(doc => `<option value="${doc.id}" ${doc.id === t?.source_document_id ? 'selected' : ''}>${esc(doc.path)} · #${doc.id}</option>`).join('')}</select></div>
       </div>
       <div class="dialog-actions">${btn('Để sau', 'close')}<button type="submit" class="button primary">${t ? 'Lưu thay đổi' : 'Tạo công việc'}</button></div>
     </form>`
@@ -1050,16 +1313,21 @@ function openTaskDetail(id) {
   const unfinishedChildren = !childrenFinished(id);
   const children = childTasks(id);
   const isMine = t.assignee === me().id;
-  const isRev = revId === me().id && (t.assignee !== me().id || members().length === 1);
+  const isRev = (revId === me().id || isLead()) && (t.assignee !== me().id || members().length === 1);
   const ev = team().evidence.filter(e => e.task_id === id && !e.event_id);
   const events = (team().events || []).filter(e => e.task_id === id);
 
   let taskActions = '';
   if (['todo', 'changes_requested', 'blocked'].includes(t.status) && (isMine || isLead()) && t.assignee) {
-    taskActions += btn('Bắt đầu làm', 'review-quick', 'task', 'primary', `data-id="${id}" data-act="start"`);
+    taskActions += btn('Bắt đầu làm', 'review-quick', 'task', 'primary', `data-id="${id}" data-act="start" ${depBlocked ? 'disabled' : ''}`);
   }
-  if (['todo', 'in_progress', 'changes_requested'].includes(t.status) && isMine && !depBlocked && !unfinishedChildren) {
-    taskActions += btn('Gửi duyệt', 'review-quick', 'check', 'primary', `data-id="${id}" data-act="submit"`);
+  let submitReason = '';
+  if (isMine && editableStatuses.has(t.status)) {
+    submitReason = depBlocked ? `Cần chờ việc “${dep.title}” được xác nhận trước khi gửi duyệt.` :
+      unfinishedChildren ? 'Cần xác nhận hoặc hủy các việc con trước khi gửi duyệt.' :
+      t.status === 'blocked' ? 'Chọn Bắt đầu làm để tiếp tục công việc đang bị chặn trước khi gửi duyệt.' : '';
+    taskActions += btn('Gửi duyệt', 'review-quick', 'check', 'primary',
+      `data-id="${id}" data-act="submit" ${submitReason ? 'disabled' : ''}`);
   }
   if (t.status === 'in_review' && isRev) {
     taskActions += btn('Xác nhận hoàn thành', 'review-quick', 'check', 'primary', `data-id="${id}" data-act="approve"`) +
@@ -1088,7 +1356,15 @@ function openTaskDetail(id) {
       ${unfinishedChildren ? '<span class="pill warn">Còn việc con chưa hoàn thành</span>' : ''}
       ${depBlocked ? `<span class="pill warn">Chờ xác nhận: ${esc(dep.title)}</span>` : dep ? `<span class="pill teal">Sau việc: ${esc(dep.title)}</span>` : ''}
     </div>
+    <div class="task-submit-panel">
+      <p>Gửi thành công sẽ chuyển việc sang Chờ duyệt và thông báo cho trưởng nhóm cùng người duyệt ${esc(rev?.name || 'chưa được chỉ định')}.</p>
+      ${submitReason ? `<p class="submit-block-reason">${esc(submitReason)}</p>` : ''}
+      ${!isMine && editableStatuses.has(t.status) ? `<p>Chỉ ${esc(owner?.name || 'người được giao việc')} có thể gửi duyệt công việc này.</p>` : ''}
+      ${t.submitted_at ? `<p>Gửi duyệt gần nhất ${fmtDateTime(t.submitted_at)}${t.due ? ' · ' + (new Date(t.submitted_at.includes('T') ? t.submitted_at : t.submitted_at.replace(' ', 'T') + 'Z') > new Date(t.due + 'T23:59:59') ? 'Gửi trễ hạn' : 'Gửi trước hạn') : ''}</p>` : ''}
+      <div class="task-primary-actions">${taskActions}</div>
+    </div>
     <p class="detail-description">${esc(t.description || 'Chưa có mô tả chi tiết.')}</p>
+    ${t.source_document_id ? `<p><a class="button small" href="/api/source-file/${t.source_document_id}" download>Tải tài liệu nguồn của công việc</a></p>` : ''}
     ${t.source ? `<p style="margin-bottom:14px"><a href="${esc(t.source)}" target="_blank" rel="noopener noreferrer">${icon('link')} Mở tài liệu / Repo gốc của công việc</a></p>` : ''}
     <div class="detail-summary">
       <div>Người phụ trách<strong>${esc(owner?.name || 'Chưa giao')}</strong></div>
@@ -1098,6 +1374,7 @@ function openTaskDetail(id) {
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
       ${isLead() && editableStatuses.has(t.status) ? btn('Sửa phân công & chi tiết', 'edit-task', 'settings', 'small', `data-id="${id}"`) : ''}
+      ${isLead() ? btn('Xóa công việc', 'delete-task', 'trash', 'small danger', `data-id="${id}"`) : ''}
       ${isLead() && editableStatuses.has(t.status) && t.assignee ? btn('Nhắc việc (In-app)', 'remind', 'bell', 'small subtle', `data-id="${id}"`) : ''}
     </div>
 
@@ -1137,7 +1414,7 @@ function openTaskDetail(id) {
         </details>` : ''}
     </div>
 
-    <div class="dialog-actions">${taskActions || '<span class="muted" style="font-size:13px">Các thao tác sẽ hiện theo vai trò người phụ trách / người duyệt.</span>'}</div>`
+    <p class="muted">Bằng chứng được lưu riêng. Khi sẵn sàng bàn giao, dùng nút Gửi duyệt ở đầu cửa sổ.</p>`
   );
 }
 
@@ -1167,7 +1444,7 @@ function openEvidenceForm(taskId = '', editId = null) {
   openDialog(
     item ? 'Sửa bằng chứng' : 'Thêm bằng chứng đóng góp',
     item ? 'Tải file mới sẽ tạo phiên bản mới mà không làm hỏng báo cáo cũ.' : 'Gắn link Drive/GitHub hoặc tải file lên máy chủ (tối đa 5 MB).',
-    `<form id="evidence-form" data-edit="${item?.id || ''}" class="fields">
+    `<form id="evidence-form" data-edit="${item?.id || ''}" data-task="${taskId || ''}" class="fields">
       ${!item ? `<div class="field full"><label for="ef-task">Gắn với công việc</label><select id="ef-task" name="task"><option value="">Đóng góp chung ngoài danh sách việc</option>${myTasks.map(t => `<option value="${t.id}" ${String(t.id) === String(taskId) ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select></div>` : ''}
       <div class="field full"><label for="ef-title">Tên bằng chứng</label><input id="ef-title" name="Tên bằng chứng" required maxlength="160" value="${esc(item?.title || '')}" placeholder="Ví dụ: Bản thảo chương 2 hoặc Link PR #12"></div>
       <div class="field full"><label for="ef-url">Link bằng chứng (tuỳ chọn)</label><input id="ef-url" name="Link bằng chứng" type="url" maxlength="1000" value="${esc(item?.url || '')}" placeholder="https://…"></div>
@@ -1252,14 +1529,46 @@ function filterProjectFiles(files, policy) {
   return out;
 }
 
+function renderAiResult(res, out, reveal = false) {
+  aiDraft = res.tasks || [];
+  aiSourceIds = res.document_ids || [];
+  const canAccept = !team() || isLead();
+  out.innerHTML = `<h3 class="ai-result-heading" data-ai-result-title tabindex="-1">Đã có ${aiDraft.length} công việc gợi ý</h3><form id="ai-accept-form" style="margin-top:16px">
+    <div class="notice">Bước 1: <strong>${esc(res.scope_model || '—')}</strong> · Bước 2: <strong>${esc(res.model || '—')}</strong> · Đề xuất ${aiDraft.length} công việc.</div>
+    ${aiDraft.map((item, idx) => `<label class="suggested-task" style="align-items:flex-start">
+      <input type="checkbox" name="chosen" value="${idx}" checked style="margin-top:4px">
+      <span><strong>Bước ${idx + 1} · ${esc(item.title)}</strong>${item.description ? `<br><small class="muted">${esc(item.description)}</small>` : ''}
+      ${item.source ? `<span class="ai-quote">Nguồn: ${esc(item.source)}${(item.evidence || item.quote) ? ` — “${esc(item.evidence || item.quote)}”` : ''}</span>` : ''}</span>
+    </label>`).join('')}
+    <label class="sequential-choice"><input type="checkbox" name="sequential" checked> Liên kết theo thứ tự. Bước sau chỉ bắt đầu sau khi bước trước được xác nhận.</label><div class="dialog-actions">${btn('Đóng', 'close')}<button type="submit" class="button primary" ${canAccept ? '' : 'disabled'}>${team() ? 'Tạo các việc đã chọn' : 'Điền vào form tạo nhóm'}</button></div>
+  </form>`;
+  if (reveal) {
+    const heading = out.querySelector('[data-ai-result-title]');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
+
+function showAiProgress(form, message, buttonLabel) {
+  const out = document.getElementById('ai-output');
+  if (!out || !form.isConnected) return;
+  out.innerHTML = `<div class="notice ai-request-status" role="status"><strong>${esc(message)}</strong><span data-ai-elapsed aria-live="off"></span><small>Hệ thống tự chuyển model dự phòng khi cần. Không cần bấm lại trong lúc đang xử lý.</small></div>`;
+  const button = form.querySelector('[type="submit"]');
+  if (button) button.textContent = buttonLabel;
+  out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 function openAiDialog() {
+  modalTaskId = null;
   openDialog(
     'Trợ lý AI gợi ý chia việc (Blue LLM + OpenRouter Backup)',
     'Lọc phạm vi: Decision-1 · File lẻ: Gemini 4 Hydrogen → 3.8/3.7 Flash · Cả folder: Gemini 4 Neon → 3.1 Pro → 3.8 Flash · Backup cuối: OpenRouter 3 model.',
     state.services.ai ? `
       <form id="ai-form" class="fields">
-        <div class="field"><label for="ai-files">Chọn file lẻ (TXT, MD, CSV)</label><input id="ai-files" type="file" accept=".txt,.md,.csv" multiple></div>
+        <div id="ai-saved-sources" class="field full" ${team()?.documents?.length ? '' : 'hidden'}>${sourcePickerMarkup()}</div>
+        <div class="field"><label for="ai-files">Chọn đề bài (PDF, Word, TXT, MD, CSV)</label><input id="ai-files" type="file" accept=".txt,.md,.csv,.pdf,.docx" multiple><small>Word .docx và PDF có văn bản, tối đa 5 MiB/tệp và 8 MiB/lượt. PDF scan cần OCR, Word .doc cần lưu thành .docx.</small></div>
         <div class="field"><label for="ai-folder">Hoặc chọn cả folder project</label><input id="ai-folder" type="file" webkitdirectory multiple></div>
+        <div class="upload-selection field full" role="status"></div>
         <div class="field full">
           <label for="ai-note">Ghi chú / Ngữ cảnh thêm cho AI (tuỳ chọn)</label>
           <textarea id="ai-note" name="note" maxlength="4000" style="min-height:84px" placeholder="Ví dụ: Chia thành 6 việc cho nhóm 4 sinh viên, tập trung hoàn thiện prototype và báo cáo. Bạn cũng có thể dán trực tiếp đề bài vào đây nếu không tải file."></textarea>
@@ -1279,11 +1588,116 @@ function openAiDialog() {
       <div id="ai-output"></div>
     ` : '<div class="notice">Máy chủ chưa có <code>BLUE_LLM_KEY</code> hoặc <code>OPENROUTER_API_KEY</code> trong <code>app/.env</code>.</div>'
   );
+  const output = document.getElementById('ai-output');
+  if (output) {
+    const scope = team()?.id || 0;
+    api('ai-history?' + new URLSearchParams({ team: scope, kind: 'suggestion' })).then(history => {
+      if (output.isConnected && !busy && !document.getElementById('ai-form')?.dataset.analysisStarted && history.items.length) {
+        renderAiResult(history.items[0].result, output);
+      }
+    }).catch(() => {});
+  }
+
+}
+
+function sourcePickerMarkup(documents = team()?.documents || []) {
+  return `<strong>Tài liệu đã lưu cho đồ án</strong><small>Tích chọn để dùng lại; không cần tải lên lần nữa. Có thể thêm tài liệu mới bên dưới.</small><div class="source-choices">${sourceDocumentsMarkup(true, documents)}</div><p class="source-selection-count" role="status"></p>`;
+}
+
+function sourceDocumentsMarkup(choose = false, documents = team()?.documents || []) {
+  return documents.map((doc, index) => `<div class="source-document">
+    ${choose ? `<input type="checkbox" id="source-${doc.id}" name="source-document" value="${doc.id}" ${doc.active && index < 24 ? 'checked' : ''} aria-label="Dùng ${esc(doc.path)}">` : ''}
+    <${choose ? `label class="source-info" for="source-${doc.id}"` : 'div'}><strong>${esc(doc.path)}</strong><small>${Math.ceil(doc.size / 1024)} KiB · ${fmtDateTime(doc.created_at)} · Phiên bản #${doc.id}${doc.active ? '' : ' · Phiên bản trước'}</small></${choose ? 'label' : 'div'}>
+    <div class="source-actions"><a href="/api/source-file/${doc.id}" download>Tải lại</a>
+    ${!choose && isLead() ? `<button type="button" class="button small danger" data-action="remove-document" data-id="${doc.id}" aria-label="Gỡ ${esc(doc.path)} khỏi kho">Gỡ</button>` : ''}</div>
+  </div>`).join('') || '<p class="muted">Đồ án chưa có tài liệu đã lưu.</p>';
+}
+
+function openWorkflowOrder() {
+  const ids = tasks().filter(task => task.status !== 'cancelled').map(task => task.id);
+  modalTaskId = null;
+  openDialog('Sắp xếp quy trình thực hiện', 'Xếp từ bước đầu đến bước cuối. Lưu sẽ nối mỗi bước với bước trước và đưa các việc trong danh sách về cùng một cấp.',
+    `<form id="workflow-form"><input id="workflow-ids" type="hidden" name="task_ids" value="${esc(JSON.stringify(ids))}">
+    <label class="field">Tài liệu chung cho các bước chưa gắn nguồn<select id="workflow-source" name="source_document_id"><option value="">Giữ tài liệu từng việc</option>${(team()?.documents || []).filter(doc => doc.active).map(doc => `<option value="${doc.id}">${esc(doc.path)}</option>`).join('')}</select></label>
+    <div id="workflow-rows"></div><div class="dialog-actions">${btn('Để sau', 'close')}
+    <button type="submit" class="button primary">Lưu thứ tự và phụ thuộc</button></div></form>`);
+  renderWorkflowRows(document.getElementById('workflow-form'));
+}
+
+function renderWorkflowRows(form) {
+  const ids = JSON.parse(form.querySelector('#workflow-ids').value);
+  form.querySelector('#workflow-rows').innerHTML = ids.map((id, index) => {
+    const task = tasks().find(task => task.id === id);
+    return task ? `<div class="source-document"><span class="pill">Bước ${index + 1}</span>
+      <div><strong>${esc(task.title)}</strong><small>${statusNames[task.status]}</small></div>
+      <button type="button" class="button small" data-action="move-step" data-index="${index}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Đưa bước ${index + 1} lên">↑</button>
+      <button type="button" class="button small" data-action="move-step" data-index="${index}" data-direction="1" ${index === ids.length - 1 ? 'disabled' : ''} aria-label="Đưa bước ${index + 1} xuống">↓</button></div>` : '';
+  }).join('');
+}
+
+function documentsView() {
+  return pageHead('Tài liệu đồ án', 'Đề bài, yêu cầu và các phiên bản tài liệu được lưu cùng nhóm.',
+    btn('Thêm tài liệu', 'upload-documents', 'upload', 'primary')) +
+    `<section class="panel source-library"><div class="panel-header"><h2>${team()?.documents?.length || 0} tài liệu</h2>
+    ${btn('Chia việc từ tài liệu', 'ai', 'spark', 'small')}</div><div class="source-list">${sourceDocumentsMarkup()}</div></section>`;
+}
+
+function openDocumentsDialog() {
+  modalTaskId = null;
+  openDialog('Thêm tài liệu đồ án', 'Tài liệu được lưu trước khi phân tích AI. Tệp trùng nội dung được dùng lại, tệp thay đổi tạo phiên bản mới.',
+    `<form id="documents-form" class="fields">
+      <div class="field"><label for="project-files">Chọn PDF, Word, TXT, MD, CSV</label><input id="project-files" type="file" accept=".pdf,.docx,.txt,.md,.csv" multiple></div>
+      <div class="field"><label for="project-folder">Hoặc chọn folder dự án</label><input id="project-folder" type="file" webkitdirectory multiple></div>
+      <div class="upload-selection field full" role="status"></div>
+      <p class="field full">Tệp lẻ tối đa 5 MiB mỗi PDF/Word, 8 MiB/lượt. Folder được lọc tệp và thông tin nhạy cảm theo giới hạn của ứng dụng.</p>
+      <div class="dialog-actions field full">${btn('Để sau', 'close')}<button class="button primary" type="submit">Lưu tài liệu</button></div>
+    </form>`);
+}
+
+async function readSourceSelection(fileInput, folderInput) {
+  const folder = [...(folderInput?.files || [])];
+  const single = [...(fileInput?.files || [])];
+  if (folder.length && single.length) throw new Error('Bạn đang chọn cả tệp lẻ và folder. Hãy lưu từng lượt: chọn tệp lẻ hoặc folder để áp dụng đúng giới hạn dung lượng.');
+  const project = folder.length > 0;
+  const picked = project ? filterProjectFiles(folder, state.services.project_upload) : single.map(file => ({ file }));
+  if (project && !picked.length) throw new Error('Folder chưa có file phù hợp sau khi lọc.');
+  if (!project && single.length > 12) throw new Error('Chọn tối đa 12 file.');
+  if (!project && single.reduce((sum, file) => sum + file.size, 0) > 8 * 1024 * 1024) throw new Error('Tổng dung lượng tối đa 8 MiB.');
+  const files = [];
+  for (const item of picked) {
+    const limit = project ? state.services.project_upload.max_file_bytes :
+      /\.(pdf|docx)$/i.test(item.file.name) ? 5 * 1024 * 1024 : 64 * 1024;
+    const encoded = await encodedFile(item.file, limit);
+    files.push(project ? { path: item.path, body: encoded.body } : encoded);
+  }
+  return { files, project };
+}
+
+function updateUploadSelection(form) {
+  const count = form.querySelector('.source-selection-count');
+  if (count) count.textContent = `Đang chọn ${form.querySelectorAll('[name="source-document"]:checked').length}/24 tài liệu đã lưu.`;
+  const preview = form.querySelector('.upload-selection');
+  if (!preview) return;
+  const inputs = [...form.querySelectorAll('input[type="file"]')];
+  const selected = inputs.flatMap(input => [...input.files]);
+  if (!selected.length) {
+    preview.textContent = form.id === 'ai-form' ? 'Chưa chọn tệp mới. Bạn có thể dùng tài liệu đã lưu ở trên.' : 'Chưa chọn tài liệu mới.';
+    return;
+  }
+  const folderInput = inputs.find(input => input.hasAttribute('webkitdirectory'));
+  const folder = [...(folderInput?.files || [])];
+  const both = folder.length && selected.length > folder.length;
+  const picked = folder.length && !both ? filterProjectFiles(folder, state.services.project_upload) : selected.map(file => ({ file }));
+  preview.innerHTML = `<strong>${both ? 'Đang chọn cả tệp lẻ và folder; hãy tải từng lượt.' : folder.length ? `Folder: ${picked.length}/${selected.length} tệp phù hợp để lưu.` : `${selected.length} tệp mới đã chọn.`}</strong>
+    <ul>${picked.slice(0, 5).map(item => `<li>${esc(item.path || item.file.name)}</li>`).join('')}</ul>
+    ${picked.length > 5 ? `<span>Và ${picked.length - 5} tệp khác.</span>` : ''}`;
 }
 
 async function runAction(fn) {
   if (busy) return;
   busy = true;
+  let finishAction;
+  actionDone = new Promise(resolve => { finishAction = resolve; });
   try { await fn(); }
   catch (err) {
     const inline = document.getElementById('signin-error');
@@ -1291,6 +1705,7 @@ async function runAction(fn) {
     else toast(err.message || 'Thao tác thất bại.', true);
   } finally {
     busy = false;
+    finishAction();
   }
 }
 
@@ -1300,11 +1715,67 @@ document.addEventListener('click', event => {
   const { action, id } = el.dataset;
   runAction(async () => {
     switch (action) {
+      case 'delete-task': openTaskDeletion([Number(id)]); break;
+      case 'delete-selected-tasks': openTaskDeletion([...selectedTaskIds]); break;
+      case 'delete-all-tasks': openTaskDeletion(tasks().map(task => task.id), true); break;
+      case 'clear-task-selection': selectedTaskIds.clear(); updateTaskSelectionUI(); break;
+      case 'confirm-delete-tasks': {
+        const result = await api('tasks-delete', { team: team().id, task_ids: JSON.parse(el.dataset.ids), all: el.dataset.all === 'true' });
+        selectedTaskIds.clear();
+        coordination = null;
+        modalTaskId = null;
+        dialog.close();
+        await refresh();
+        toast(`Đã xóa ${result.deleted} công việc${result.links_updated ? ` và cập nhật ${result.links_updated} việc liên quan` : ''}.`);
+        break;
+      }
+      case 'workflow-order': openWorkflowOrder(); break;
+      case 'move-step': {
+        const form = document.getElementById('workflow-form');
+        const input = form.querySelector('#workflow-ids');
+        const ids = JSON.parse(input.value);
+        const index = Number(el.dataset.index);
+        const target = index + Number(el.dataset.direction);
+        if (target < 0 || target >= ids.length) break;
+        [ids[index], ids[target]] = [ids[target], ids[index]];
+        input.value = JSON.stringify(ids);
+        renderWorkflowRows(form);
+        rememberDraft(form);
+        break;
+      }
+      case 'upload-documents': openDocumentsDialog(); break;
+      case 'remove-document': {
+        const doc = team()?.documents?.find(doc => doc.id === Number(id));
+        if (doc) openConfirmDialog('Gỡ tài liệu khỏi kho', `Gỡ “${doc.path}” khỏi danh sách và nguồn dùng cho AI? Các việc cũ vẫn giữ bản nguồn để xem lại. Tải lại cùng file sẽ khôi phục tài liệu.`, 'confirm-remove-document', `data-id="${doc.id}"`);
+        break;
+      }
+      case 'confirm-remove-document':
+        await api('document-remove', { team: team().id, document: Number(id) });
+        dialog.close();
+        await refresh();
+        toast('Đã gỡ tài liệu khỏi kho. Nguồn của các việc cũ vẫn được giữ.');
+        break;
+      case 'coordinate': {
+        if (!team() || coordinating) break;
+        const selectedTeam = team().id;
+        const taskKey = coordinationKey();
+        coordinating = true;
+        render();
+        try {
+          const result = await api('coordinate', { team: selectedTeam });
+          coordination = { team: selectedTeam, taskKey, result };
+        } finally {
+          coordinating = false;
+          render();
+        }
+        break;
+      }
       case 'auth-mode':
         authMode = el.dataset.mode;
         renderLogin();
         break;
       case 'nav':
+        selectedTaskIds.clear();
         view = el.dataset.view;
         tab = 'all';
         search = '';
@@ -1314,6 +1785,7 @@ document.addEventListener('click', event => {
         render();
         break;
       case 'tab':
+        selectedTaskIds.clear();
         tab = el.dataset.tab;
         render();
         break;
@@ -1325,6 +1797,7 @@ document.addEventListener('click', event => {
         document.getElementById('sidebar').classList.toggle('open');
         break;
       case 'close':
+        saveOpenDrafts();
         modalTaskId = null;
         dialog.close();
         break;
@@ -1371,7 +1844,10 @@ document.addEventListener('click', event => {
         openProfileDialog();
         break;
       case 'logout':
+        await Promise.all([...dialog.querySelectorAll('form')].map(saveDraft));
         await api('logout', {});
+        coordination = null;
+        aiDraft = [];
         dialog.close();
         selectTeam(null);
         modalTaskId = null;
@@ -1379,9 +1855,11 @@ document.addEventListener('click', event => {
         toast('Đã đăng xuất.');
         break;
       case 'review-quick':
+        { const action = el.dataset.act;
         await api('review', { team: team().id, task: Number(id), action: el.dataset.act });
         await refresh();
-        toast('Đã cập nhật trạng thái công việc.');
+        toast(action === 'submit' ? 'Đã gửi duyệt thành công. Trưởng nhóm và người duyệt đã nhận thông báo.' : 'Đã cập nhật trạng thái công việc.');
+        }
         break;
       case 'review-reason':
         openReasonDialog(Number(id), el.dataset.act);
@@ -1466,10 +1944,13 @@ document.addEventListener('click', event => {
         aiModels = res.models || [];
         const sel = document.getElementById('ai-model');
         if (sel) {
+          const selectedModel = sel.value;
           sel.innerHTML = '<option value="">Mặc định (tự dự phòng 3 model)</option>' +
             aiModels.map(m => `<option value="${esc(m.id)}">${esc(m.name || m.id)}</option>`).join('');
+          if (selectedModel && ![...sel.options].some(option => option.value === selectedModel)) sel.add(new Option(selectedModel, selectedModel));
+          sel.value = selectedModel;
         }
-        toast(`Đã tải ${aiModels.length} model từ OpenRouter.`);
+        toast(`Đã tải ${aiModels.length} model.`);
         break;
       }
       case 'export': {
@@ -1486,13 +1967,36 @@ document.addEventListener('click', event => {
   });
 });
 
-document.addEventListener('submit', event => {
+document.addEventListener('submit', async event => {
   const form = event.target;
   if (!form.id) return;
   event.preventDefault();
+  const submitBtn = form.querySelector('[type="submit"]');
+  const submitLabel = submitBtn?.textContent;
+  let aiTimer;
+  if (form.id === 'ai-form') {
+    if (form.dataset.submitting === 'true') return;
+    form.dataset.submitting = 'true';
+    form.dataset.analysisStarted = 'true';
+    form.setAttribute('aria-busy', 'true');
+    if (submitBtn) submitBtn.disabled = true;
+    showAiProgress(form, 'Đang chuẩn bị tài liệu và chờ thao tác trước hoàn tất…', 'Đang chuẩn bị…');
+    await draftRestores.get(form);
+    while (busy) await actionDone;
+    if (!form.isConnected || !dialog.open) {
+      form.dataset.submitting = 'false';
+      form.setAttribute('aria-busy', 'false');
+      if (submitBtn?.isConnected) { submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
+      return;
+    }
+    const started = Date.now();
+    aiTimer = setInterval(() => {
+      const elapsed = document.getElementById('ai-output')?.querySelector('[data-ai-elapsed]');
+      if (elapsed && form.isConnected) elapsed.textContent = `Đã chờ ${Math.floor((Date.now() - started) / 1000)} giây.`;
+    }, 1000);
+  }
   const fd = new FormData(form);
   const val = k => String(fd.get(k) || '').trim();
-  const submitBtn = form.querySelector('[type="submit"]');
   runAction(async () => {
     if (submitBtn) submitBtn.disabled = true;
     try {
@@ -1513,14 +2017,20 @@ document.addEventListener('submit', event => {
         toast('Đã tham gia nhóm.');
       } else if (form.id === 'create-team-form') {
         const lines = val('tasks').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-          .map(title => ({ title, description: aiDescriptions.get(title) || '' }));
+          .map(title => ({ title, description: aiDescriptions.get(title) || '',
+            source_document_id: aiSourceByTitle.get(title) || null }));
         const res = await api('teams', {
           'Tên nhóm': val('Tên nhóm'),
           'Mô tả nhóm': val('Mô tả nhóm'),
           'Hạn dự án': val('Hạn dự án'),
+          document_ids: team() ? [] : aiSourceIds,
+          sequential: aiSequential,
           tasks: lines,
         });
         aiDescriptions.clear();
+        aiSourceByTitle.clear();
+        aiSourceIds = [];
+        aiSequential = false;
         dialog.close();
         selectTeam(res.team);
         view = 'overview';
@@ -1539,6 +2049,7 @@ document.addEventListener('submit', event => {
           reviewer: val('reviewer') ? Number(val('reviewer')) : null,
           depends_on: val('depends_on') ? Number(val('depends_on')) : null,
           parent_id: val('parent_id') ? Number(val('parent_id')) : null,
+          source_document_id: val('source_document_id') ? Number(val('source_document_id')) : null,
         };
         if (editId) {
           payload.task = editId;
@@ -1630,62 +2141,94 @@ document.addEventListener('submit', event => {
         dialog.close();
         await refresh();
         toast('Đã cập nhật hồ sơ.');
+      } else if (form.id === 'workflow-form') {
+        await api('workflow-order', { team: team().id, task_ids: JSON.parse(val('task_ids')),
+          source_document_id: val('source_document_id') ? Number(val('source_document_id')) : null });
+        dialog.close();
+        await refresh();
+        toast('Đã lưu quy trình theo thứ tự thực hiện.');
+      } else if (form.id === 'documents-form') {
+        const selection = await readSourceSelection(form.querySelector('#project-files'), form.querySelector('#project-folder'));
+        if (!selection.files.length) throw new Error('Chọn tài liệu hoặc folder cần lưu.');
+        const result = await api('documents', { team: team()?.id || 0, ...selection });
+        dialog.close();
+        await refresh();
+        toast(`Đã lưu ${result.document_ids.length} tài liệu cho đồ án.`);
       } else if (form.id === 'ai-form') {
-        const folderFiles = [...(form.querySelector('#ai-folder')?.files || [])];
-        const singleFiles = [...(form.querySelector('#ai-files')?.files || [])];
+
+        const selection = await readSourceSelection(form.querySelector('#ai-files'), form.querySelector('#ai-folder'));
+        const selected = [...form.querySelectorAll('[name="source-document"]:checked')].map(input => Number(input.value));
+        if (selected.length > 24) throw new Error('AI đọc tối đa 24 tài liệu/lượt. Hãy bỏ chọn bớt tài liệu.');
+        let documentIds = selected;
         const note = val('note');
-        const isProject = folderFiles.length > 0;
-        let payloadFiles = [];
-        if (isProject) {
-          const picked = filterProjectFiles(folderFiles, state.services.project_upload);
-          if (!picked.length) throw new Error('Không tìm thấy file văn bản phù hợp trong folder.');
-          for (const item of picked) {
-            const enc = await encodedFile(item.file, state.services.project_upload.max_file_bytes);
-            payloadFiles.push({ path: item.path, body: enc.body });
-          }
-        } else if (singleFiles.length) {
-          for (const f of singleFiles) {
-            payloadFiles.push(await encodedFile(f, 64 * 1024));
-          }
-        } else if (!note) {
-          throw new Error('Hãy chọn file/folder hoặc nhập ghi chú đề bài.');
-        }
         const out = document.getElementById('ai-output');
-        out.innerHTML = '<div class="notice">Đang phân tích tài liệu qua AI (Blue LLM → OpenRouter backup)…</div>';
-        const res = await api('suggest', { model: val('model'), project: isProject, files: payloadFiles, note });
-        aiDraft = res.tasks || [];
-        const canAccept = !team() || isLead();
-        out.innerHTML = `<form id="ai-accept-form" style="margin-top:16px">
-          <div class="notice">Bước 1: <strong>${esc(res.scope_model || '—')}</strong> · Bước 2: <strong>${esc(res.model || '—')}</strong> · Đề xuất ${aiDraft.length} công việc.</div>
-          ${aiDraft.map((item, idx) => `<label class="suggested-task" style="align-items:flex-start">
-            <input type="checkbox" name="chosen" value="${idx}" checked style="margin-top:4px">
-            <span><strong>${esc(item.title)}</strong>${item.description ? `<br><small class="muted">${esc(item.description)}</small>` : ''}
-            ${item.source ? `<span class="ai-quote">Nguồn: ${esc(item.source)}${(item.evidence || item.quote) ? ` — “${esc(item.evidence || item.quote)}”` : ''}</span>` : ''}</span>
-          </label>`).join('')}
-          <div class="dialog-actions">${btn('Đóng', 'close')}<button type="submit" class="button primary" ${canAccept ? '' : 'disabled'}>${team() ? 'Tạo các việc đã chọn' : 'Điền vào form tạo nhóm'}</button></div>
-        </form>`;
+        if (!selection.files.length && !documentIds.length && !note) throw new Error('Chọn tài liệu đã lưu, thêm tệp hoặc nhập ghi chú.');
+        let res;
+        let documentsSaved = documentIds.length > 0;
+        try {
+          if (selection.files.length) {
+            showAiProgress(form, 'Đang lưu tài liệu vào đồ án…', 'Đang lưu tài liệu…');
+            const saved = await api('documents', { team: team()?.id || 0, ...selection });
+            documentIds = [...new Set([...selected, ...saved.document_ids])];
+            documentsSaved = true;
+            if (team()) team().documents = saved.documents;
+            const picker = form.querySelector('#ai-saved-sources');
+            picker.hidden = false;
+            picker.innerHTML = sourcePickerMarkup(saved.documents);
+            picker.querySelectorAll('[name="source-document"]').forEach(input => { input.checked = documentIds.includes(Number(input.value)); });
+            form.querySelectorAll('input[type="file"]').forEach(input => { input.value = ''; });
+            updateUploadSelection(form);
+            rememberDraft(form);
+            if (documentIds.length > 24) throw new Error(`Đã lưu đủ tài liệu. Đang chọn ${documentIds.length} tài liệu; hãy bỏ chọn còn tối đa 24 tài liệu rồi bấm phân tích lại.`);
+          }
+          showAiProgress(form, documentIds.length ? `Tài liệu đã lưu. AI đang phân tích ${documentIds.length} tài liệu đã chọn…` : 'AI đang phân tích ghi chú của bạn…', 'Đang phân tích…');
+          res = await api('suggest', { team: team()?.id || null, model: val('model'), document_ids: documentIds, note });
+        } catch (error) {
+          out.innerHTML = `<div class="notice">${documentsSaved ? 'Tài liệu đã lưu vẫn được giữ trong kho đồ án.' : 'Chưa hoàn tất lưu tài liệu.'} ${esc(error.message)}</div>`;
+          out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          throw error;
+        }
+
+        renderAiResult(res, out, true);
       } else if (form.id === 'ai-accept-form') {
         const chosen = fd.getAll('chosen').map(Number).map(i => aiDraft[i]).filter(Boolean);
         if (!chosen.length) throw new Error('Chọn ít nhất một công việc.');
         if (!team()) {
+          chosen.forEach(x => {
+            if (x.description) aiDescriptions.set(x.title, x.description);
+            if (x.source_document_id) aiSourceByTitle.set(x.title, x.source_document_id);
+          });
+          aiSequential = fd.has('sequential');
+          openNewGroupForm();
           const ta = document.getElementById('ct-tasks');
-          chosen.forEach(x => { if (x.description) aiDescriptions.set(x.title, x.description); });
-          if (ta) {
-            const existing = ta.value.trim();
-            const added = chosen.map(x => x.title).join('\n');
-            ta.value = existing ? `${existing}\n${added}` : added;
-          }
-          dialog.close();
+          ta.value = chosen.map(x => x.title).join('\n');
+          rememberDraft(ta.form);
           toast(`Đã điền ${chosen.length} việc từ AI vào form tạo nhóm.`);
         } else {
-          await api('tasks-batch', { team: team().id, tasks: chosen.map(x => ({ title: x.title, description: x.description || '' })) });
+          await api('tasks-batch', { team: team().id, sequential: fd.has('sequential'), tasks: chosen.map(x => ({ title: x.title, description: x.description || '', source_document_id: x.source_document_id || null })) });
           dialog.close();
           view = 'tasks';
           await refresh();
           toast(`Đã tạo ${chosen.length} công việc từ gợi ý AI.`);
         }
       }
+      if (form.id !== 'ai-form') await discardDraft(form);
+    } catch (error) {
+      if (form.id === 'ai-form') {
+        const out = document.getElementById('ai-output');
+        if (out?.querySelector('.ai-request-status')) {
+          out.innerHTML = `<div class="notice" role="alert">${esc(error.message)}</div>`;
+          out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+      throw error;
     } finally {
+      clearInterval(aiTimer);
+      if (form.id === 'ai-form') {
+        form.dataset.submitting = 'false';
+        form.setAttribute('aria-busy', 'false');
+        if (submitBtn?.isConnected) submitBtn.textContent = submitLabel;
+      }
       if (submitBtn?.isConnected) submitBtn.disabled = false;
     }
   });
@@ -1693,6 +2236,22 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', event => {
   const el = event.target;
+  if (el.matches('[data-task-select]')) {
+    if (isLead()) { if (el.checked) selectedTaskIds.add(Number(el.value)); else selectedTaskIds.delete(Number(el.value)); }
+    updateTaskSelectionUI();
+    return;
+  }
+  if (el.matches('[data-task-select-all]')) {
+    if (isLead()) document.querySelectorAll('[data-task-select]').forEach(input => { if (el.checked) selectedTaskIds.add(Number(input.value)); else selectedTaskIds.delete(Number(input.value)); });
+    updateTaskSelectionUI();
+    return;
+  }
+  if (el.name === 'source-document' && el.checked && el.form.querySelectorAll('[name="source-document"]:checked').length > 24) {
+    el.checked = false;
+    toast('AI đọc tối đa 24 tài liệu mỗi lượt. Hãy bỏ chọn một tài liệu trước.', true);
+  }
+  if (el.form && (el.name === 'source-document' || el.type === 'file')) updateUploadSelection(el.form);
+  if (el.form) rememberDraft(el.form);
   if (el.id === 'project-select' && el.value) {
     selectTeam(el.value);
     tab = 'all';
@@ -1714,6 +2273,7 @@ document.addEventListener('change', event => {
 });
 
 document.addEventListener('input', event => {
+  if (event.target.form) rememberDraft(event.target.form);
   if (event.target.id === 'search') {
     search = event.target.value;
     clearTimeout(searchTimer);
@@ -1741,6 +2301,14 @@ dialog.addEventListener('click', event => {
       modalTaskId = null;
       dialog.close();
     }
+  }
+});
+dialog.addEventListener('cancel', saveOpenDrafts);
+window.addEventListener('pagehide', () => {
+  for (const form of document.querySelectorAll('form')) {
+    const info = draftInfo(form);
+    if (!info) continue;
+    try { localStorage.setItem(info.storage, JSON.stringify({ fields: draftFields(form), updated: Date.now() })); } catch {}
   }
 });
 

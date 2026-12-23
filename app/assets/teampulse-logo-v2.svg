@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="96" viewBox="0 0 360 96" fill="none" role="img" aria-labelledby="title">
+  <title id="title">TeamPulse</title>
+  <g transform="translate(8 8) scale(1.25)">
+    <rect width="64" height="64" rx="18" fill="#112D43"/>
+    <path d="M11 21H35M23 21V46" stroke="#2DE0C4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M38 46V21H44C57 21 57 38 44 38H38" stroke="#F4FFFC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="108" y="64" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="48" font-weight="700" letter-spacing="-2" fill="#112D43">Team<tspan fill="#008F88">Pulse</tspan></text>
+</svg>

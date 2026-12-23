@@ -90,7 +90,7 @@ Chạy từ `app/` bằng `python -m unittest discover -v`. Bộ test dùng SQLi
 ## Tạo nhóm demo 6 thành viên
 
 Chạy trong `app/` để tạo các tài khoản `khoa`, `trang`, `duy`, `tien`, `khanh`,
-`dung` và một nhóm chung, với Khánh là trưởng nhóm:
+`dung` và một nhóm chung, với Duy là trưởng nhóm mặc định:
 
 ```powershell
 python seed_team.py --accounts-file data\TeamPulse.accounts.local.txt
@@ -100,6 +100,8 @@ python seed_team.py --accounts-file data\TeamPulse.accounts.local.txt
 Mỗi tài khoản có mật khẩu ngẫu nhiên riêng trong tệp được chỉ định. Thư mục `data/`
 được Git bỏ qua. Script giữ dữ liệu cũ và dừng nếu tên tài khoản hoặc tệp đầu ra
 đã tồn tại; không tự đặt lại mật khẩu của nhóm đang dùng.
+Có thể dùng `--leader <username>` khi tạo mới để chọn trưởng nhóm khác. Đối với nhóm
+đã có, chuyển quyền trong ứng dụng; chạy lại script không thay đổi vai trò hiện tại.
 
 ## Logo và bố cục
 

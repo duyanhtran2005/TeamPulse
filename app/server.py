@@ -536,7 +536,18 @@ def children_done(db, task_id):
 
 
 def snapshot(content):
-    return json.dumps(content, ensure_ascii=False, sort_keys=True)
+    # Keep UI metadata and empty optional links out of contribution snapshots so
+    # an upgrade does not invalidate an unchanged report or its existing votes.
+    tasks = []
+    for task in content["tasks"]:
+        item = task.copy()
+        item.pop("submitted_at", None)
+        item.pop("step_order", None)
+        for field_name in ("parent_id", "source_document_id"):
+            if item.get(field_name) is None:
+                item.pop(field_name, None)
+        tasks.append(item)
+    return json.dumps({**content, "tasks": tasks}, ensure_ascii=False, sort_keys=True)
 
 
 def latest_report(db, tid):

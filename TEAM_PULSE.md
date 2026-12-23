@@ -1,5 +1,9 @@
 # TeamPulse – Đặc tả hoạt động, tiến độ và xử lý trường hợp đặc biệt
 
+## Phạm vi bản đang chạy
+
+Bản web trong [app/](app/README.md) sử dụng SQLite. Các mục về đồng bộ Drive/GitHub, thu nhận sự kiện tự động, trọng số tùy chỉnh và chính sách kiểm toán nâng cao dưới đây mô tả định hướng sản phẩm. Demo nhận liên kết và tệp do thành viên chủ động cung cấp. Phần AI chỉ phân tích nội dung được chọn khi người dùng yêu cầu gợi ý.
+
 ## 1. TeamPulse là gì?
 
 TeamPulse là công cụ hỗ trợ sinh viên làm đồ án nhóm ghi nhận đóng góp minh bạch mà không phải tự khai báo hằng ngày hoặc công khai “tố” nhau.
@@ -29,7 +33,9 @@ Một sự kiện Drive/GitHub có thể đưa nhiệm vụ từ “Chưa bắt 
 
 ### 2.2. Tiến độ dựa trên việc đã được xác nhận
 
-Phần trăm tiến độ không được tính từ số hoạt động. Mặc định:
+**Trong ứng dụng hiện tại**, tiến độ bằng số việc đã xác nhận chia cho số việc chưa hủy, làm tròn thành phần trăm. Khi không còn việc nào để tính, giao diện hiển thị dấu gạch ngang. Mỗi việc cha và mỗi việc con đều tính một đơn vị. Ví dụ, hai việc con đã xác nhận và một việc cha đang chờ duyệt cho kết quả 2/3, tức 67%. Nên tạo việc cha có đầu ra riêng, chẳng hạn bản tổng hợp cuối cùng.
+
+**Phương án mở rộng khi áp dụng trọng số**
 
 ```text
 Tiến độ nhóm = Tổng trọng số nhiệm vụ Đã xác nhận
@@ -61,7 +67,7 @@ Backend có thể biết “A có hoạt động trên file X lúc 20:10”, nh�
 ### 2.5. Quyền truy cập tối thiểu
 
 - Chỉ xin các quyền cần thiết cho nguồn bằng chứng người dùng chủ động kết nối.
-- MVP không đọc nội dung Google Docs/Sheets/Slides, mã nguồn, tin nhắn Zalo hoặc tin nhắn nhóm.
+- Việc gắn link không cấp quyền tự đọc tài liệu, mã nguồn hay tin nhắn. Chế độ AI có thể đọc trích đoạn mã nguồn trong thư mục được chọn.
 - Không dùng dữ liệu nhóm để huấn luyện mô hình nếu chưa có đồng thuận riêng, rõ ràng.
 - Người dùng có thể ngắt kết nối và yêu cầu xóa dữ liệu theo chính sách lưu trữ.
 
@@ -74,7 +80,7 @@ Backend có thể biết “A có hoạt động trên file X lúc 20:10”, nh�
 | Bằng chứng thủ công | Người gửi, mô tả, link/tệp đính kèm, thời điểm, người xác nhận | Tự động coi mô tả là đúng hoặc đã hoàn thành |
 | Tin nhắn | Không đọc trong MVP | Nội dung Zalo, Messenger, Discord, email riêng của nhóm |
 
-Nếu sau này có chế độ phân tích nội dung, đó phải là tính năng riêng, có đồng thuận chủ động, mô tả phạm vi dữ liệu và thời hạn lưu trữ; không được âm thầm mở rộng quyền của MVP.
+Luồng AI tách riêng với theo dõi hoạt động. Người dùng cần rà soát nội dung trước khi gửi tới nhà cung cấp AI.
 
 ## 4. Vai trò và quyền hạn
 
@@ -106,11 +112,15 @@ Một người có thể mang nhiều vai trò, nhưng không được tự xác
 
 ### 6.1. Tạo nhóm và chốt kế hoạch
 
-1. Trưởng nhóm tạo nhóm, nhập môn học, mốc nộp và múi giờ.
-2. Mời đúng tài khoản thành viên; từng người tự kết nối Google/GitHub nếu muốn dùng nguồn đó.
-3. Trưởng nhóm dán đề bài. AI có thể **gợi ý** cách tách việc, nhưng không tự chốt.
-4. Cả nhóm sửa tên việc, phạm vi, người phụ trách, reviewer, hạn và trọng số.
-5. Cả nhóm chốt kế hoạch. Mọi thay đổi sau đó được lưu lịch sử.
+1. Người tạo nhóm trở thành trưởng nhóm và gửi liên kết mời. Người nhận đăng nhập để tham gia.
+2. Trưởng nhóm nhập danh sách việc hoặc xem gợi ý AI và chọn việc cần tạo.
+3. Trưởng nhóm đặt người phụ trách, người duyệt, hạn và các quan hệ giữa công việc. Mỗi việc con có thể được giao cho một người khác nhau.
+
+### 6.1.1. Phân cấp, phụ thuộc và lịch
+
+- **Việc cha** chờ tất cả việc con được xác nhận hoặc hủy trước khi gửi duyệt hay hủy. Nếu muốn mở lại một việc con đã xác nhận, cần rút duyệt hoặc mở lại các việc cha đang khóa, theo thứ tự từ trên xuống. Việc đã hủy không thể mở lại.
+- **Việc phụ thuộc** chỉ được gửi duyệt khi việc trước đã xác nhận. Các liên kết phải cùng nhóm. Backend từ chối vòng chờ, kể cả khi kết hợp cả hai loại quan hệ.
+- **Lịch deadline** hiển thị hạn đồ án và hạn từng việc theo tháng. Lọc theo người phụ trách và trạng thái, mở chi tiết từ lịch hoặc xem riêng các việc chưa đặt hạn.
 
 ### 6.2. Gắn nguồn bằng chứng
 
@@ -149,7 +159,11 @@ Hoạt động đầu tiên có thể chuyển việc “Chưa bắt đầu” t
    - **Yêu cầu sửa:** ghi lý do, chuyển sang “Cần sửa”.
 4. Khi người phụ trách bắt đầu sửa, việc trở lại “Đang làm”; lần gửi sau tạo submission mới.
 
+**Theo dõi duyệt trong bản web.** Hàng chờ xếp việc chờ lâu nhất lên đầu. Từ 48 giờ tính từ lần gửi gần nhất, trang tổng quan hiển thị cảnh báo. Rút hoặc trả việc sẽ đưa việc ra khỏi hàng chờ. Gửi lại bắt đầu tính giờ mới. Nếu thiếu sự kiện gửi, giao diện báo chưa ghi nhận thời điểm. Cảnh báo không tự duyệt và không tăng tiến độ.
+
 ### 6.6. Báo cáo đóng góp
+
+Bản web mở **In / Lưu PDF** khi tất cả thành viên xác nhận cùng phiên bản còn hiệu lực. Thay đổi quan hệ cha–con làm bản đã gửi hết hiệu lực. Việc nâng cấp thêm cột rỗng hoặc hiển thị thời gian chờ không làm mất hiệu lực phiếu cũ.
 
 1. Hệ thống tổng hợp nhiệm vụ, trạng thái, các lần duyệt và bằng chứng liên quan.
 2. Mỗi người xem phần của mình, bổ sung đóng góp ngoài hệ thống như họp, thuyết trình, phỏng vấn hoặc liên hệ giảng viên.
@@ -213,7 +227,7 @@ Nếu cả nhóm cùng viết xen kẽ một phần và không thể tách trác
 
 TeamPulse nên tách hai chỉ số:
 
-- **Tiến độ:** phần trăm trọng số nhiệm vụ đã xác nhận.
+- **Tiến độ:** tỷ lệ việc đã xác nhận theo mục 2.2.
 - **Rủi ro:** tín hiệu cần chú ý như việc sắp hạn, trễ, bị chặn, chờ duyệt lâu hoặc mất kết nối dữ liệu.
 
 Màu sức khỏe không được suy trực tiếp từ số lần hoạt động. Một quy tắc MVP có thể là:
@@ -305,7 +319,7 @@ UI luôn phải giải thích nguyên nhân của màu; không chỉ hiển th�
 | Đổi người phụ trách giữa chừng | Lưu thời điểm bàn giao; bằng chứng cũ vẫn thuộc actor thật | Tính theo trạng thái việc |
 | Một người rời nhóm | Thu hồi quyền, giữ lịch sử; phân công lại việc mở | Không tự đổi |
 | Thành viên tham gia muộn | Chỉ đồng bộ lịch sử theo phạm vi/quyền đã công bố; không gán hoạt động cũ cho họ | Không |
-| Tách một nhiệm vụ | Đóng nhiệm vụ gốc bằng sự kiện “đã tách”; tạo việc con và phân bổ trọng số rõ ràng | Tính lại có audit |
+| Thêm việc con | Giữ việc cha, tính từng việc chưa hủy theo mục 2.2 | Mẫu số tăng |
 | Gộp nhiều nhiệm vụ | Lưu liên kết việc nguồn; tránh đếm kép trọng số/hoàn thành | Tính lại có audit |
 | Hủy nhiệm vụ | Bắt buộc lý do và quyền phù hợp; loại khỏi mẫu số | Có thể thay đổi % |
 | Thêm nhiệm vụ giữa dự án | Thêm vào mẫu số từ thời điểm chốt thay đổi | Có thể giảm % |

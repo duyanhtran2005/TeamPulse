@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 Script tạo `.env` với mật khẩu ngẫu nhiên nếu chưa có, tạo volume lưu dữ liệu, đợi PostgreSQL sẵn sàng rồi chạy lần lượt các migration. Chạy lại script sẽ giữ dữ liệu hiện có. Địa chỉ kết nối backend nằm trong biến `DATABASE_URL` của `.env`. Giữ thông tin này ở phía server.
 
-Khi dùng PostgreSQL đã cài sẵn, tạo database riêng rồi chạy hai migration bằng `psql -v ON_ERROR_STOP=1 -d <database> -f <file>`, theo thứ tự tên tệp. Bộ SQL tạo schema `teampulse` riêng và bảng ghi nhận migration trong `public`.
+Khi dùng PostgreSQL đã cài sẵn, tạo database riêng rồi chạy cả ba migration bằng `psql -v ON_ERROR_STOP=1 -d <database> -f <file>`, theo thứ tự tên tệp. Bộ SQL tạo schema `teampulse` riêng và bảng ghi nhận migration trong `public`.
 
 PostgreSQL Docker 18 dùng volume tại `/var/lib/postgresql`. File Compose đã cấu hình đường dẫn này theo [hướng dẫn image chính thức](https://hub.docker.com/_/postgres).
 
@@ -62,8 +62,12 @@ Worker nhắc việc cần tạo outbox theo `due_at - minutes_before`, dùng kh
 
 Worker AI đọc yêu cầu và danh sách tệp được người dùng đồng ý, lưu gợi ý vào `result`. Người dùng xác nhận gợi ý trước khi backend tạo hoặc đổi nhiệm vụ. Kết quả kiểm tra của AI là thông tin tham khảo cho người duyệt. File gửi lên được phân tích theo phạm vi đồng ý ở từng yêu cầu.
 
+## Công việc cha–con và thời gian chờ duyệt
+
+Migration 003 thêm `tasks.parent_id` và `tasks.depends_on` trong cùng nhóm. Việc cha phải đợi các việc con được xác nhận hoặc hủy. Quan hệ tạo vòng chờ bị từ chối. View `teampulse.pending_reviews` lấy thời điểm gửi của phiên bản đang chờ duyệt và đánh dấu `warning` từ 48 giờ. View `task_deadlines` giữ thứ tự cột cũ để có thể chạy lại migration 002.
+
 ## Trạng thái kiểm chứng
 
-Hai migration đã được áp dụng hai lần liên tiếp và chạy bài kiểm tra workflow trên PostgreSQL nhúng PGlite. PostgreSQL 18 thực tế cũng đã khởi động qua Docker Desktop trên Windows, chạy migration, nạp dữ liệu mẫu và vượt qua bài kiểm tra workflow. Script còn kiểm tra kết nối TCP bằng mật khẩu. Cấu hình Compose hợp lệ và container có healthcheck.
+Đã chạy cả ba migration hai lượt liên tiếp trên PGlite, nạp dữ liệu mẫu và chạy `tests/workflows.sql`. Lần kiểm tra PostgreSQL 18 qua Docker trước đây chỉ bao gồm migration 001 và 002. Bản web trong `app/` vẫn dùng SQLite.
 
 Bộ gửi cho thành viên khác nằm trong ZIP `TeamPulse_Database_Local.zip` ở thư mục BG. Máy nhận cần Docker Desktop/WSL 2 hoạt động và Internet trong lần tải image đầu. `START_HERE.txt` hướng dẫn kết nối, đổi cổng và mở lại database. Mật khẩu riêng của máy nhận được tạo khi chạy lần đầu. Schema và dữ liệu mẫu được đóng gói từ các tệp SQL.
